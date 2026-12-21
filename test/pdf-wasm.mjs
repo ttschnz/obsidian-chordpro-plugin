@@ -4,7 +4,7 @@
 //
 // Runs the *same* worker bundle that main.js embeds (wasm/worker-build.mjs) in a Node
 // worker_threads Worker (with a stand-in `self`, exactly like the main-thread fallback in
-// src/pdf-wasm.js), renders the songs in test/fixtures plus wasm/trace/features.cho, and compares
+// src/pdf-wasm.ts), renders the songs in test/fixtures plus wasm/trace/features.cho, and compares
 // every PDF with native `chordpro` output:
 //   - structure: all PDF objects equal after inflating streams (only the Info dictionary's
 //     dates / Producer / RuntimeInfo may differ)

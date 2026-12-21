@@ -107,21 +107,23 @@ npm install
 npm run dev -- --vault /path/to/test-vault    # rebuild on change, install into that vault
 npm run build                                 # production build into dist/
 npm run lint
+npm run typecheck                             # tsc --noEmit
 npm test                                      # unit tests (parser, serializer, music theory)
 ```
 
-The plugin is plain JavaScript (ES modules), bundled with esbuild:
+The plugin is written in strict TypeScript and bundled with esbuild. Development needs Node 22.18 or newer (the unit tests run the TypeScript sources directly):
 
 | File | What it does |
 |---|---|
-| `src/main.js` | Plugin lifecycle, commands, settings |
-| `src/view.js` | The song view (reading view, chord editing, source mode, columns, paging, fullscreen) |
-| `src/render.js` | Renders a parsed song |
-| `src/chordpro.js` | ChordPro parser and serializer, chord editing operations, text import |
-| `src/theory.js` | Chord tones, keys, key signatures, transposition |
-| `src/source-editor.js` | The CodeMirror source editor |
-| `src/modals.js` | New song, find song, confirm dialogs |
-| `src/pdf*.js` | PDF export (native `chordpro` and the built-in engine) |
+| `src/main.ts` | Plugin lifecycle, commands, settings tab |
+| `src/settings.ts` | Settings, defaults, checking saved settings |
+| `src/view.ts` | The song view (reading view, chord editing, source mode, columns, paging, fullscreen) |
+| `src/render.ts` | Renders a parsed song |
+| `src/chordpro.ts` | ChordPro parser and serializer, chord editing operations, text import |
+| `src/theory.ts` | Chord tones, keys, key signatures, transposition |
+| `src/source-editor.ts` | The CodeMirror source editor |
+| `src/modals.ts` | New song, find song, confirm dialogs |
+| `src/pdf*.ts` | PDF export (native `chordpro` and the built-in engine) |
 | `wasm/` | Builds and publishes the built-in engine, see [wasm/README.md](wasm/README.md) |
 
 End-to-end tests run the plugin in a real, isolated Obsidian (Linux, needs `obsidian` and `Xvfb`). They never touch your own vaults or Obsidian settings:

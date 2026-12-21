@@ -1,9 +1,9 @@
-// Unit tests for src/chordpro.js and src/theory.js. Run: npm test
+// Unit tests for src/chordpro.ts and src/theory.ts. Run: npm test
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import * as cp from "../src/chordpro.js";
+import * as cp from "../src/chordpro.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const songDirs = [join(here, "fixtures", "songs"), join(here, "..", "wasm", "trace")];
@@ -103,7 +103,7 @@ test("fileNameFor", () => {
 console.log(`ok: ${files} songs round-trip, ${n} tests passed`);
 
 // ---------------------------------------------------------------- theory
-import * as th from "../src/theory.js";
+import * as th from "../src/theory.ts";
 const tones = (c, g) => { const t = th.chordTones(c); return t.tones.map((n) => th.noteName(n, g)).join(" ") + (t.bass && !t.bassInChord ? " /" + th.noteName(t.bass, g) : t.bass ? " /" + th.noteName(t.bass, g) + "*" : ""); };
 test("chord tones", () => {
   const cases = {

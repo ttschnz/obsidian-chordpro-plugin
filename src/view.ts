@@ -3,52 +3,135 @@
 //   edit   – click to add chords, drag / keys to move, rename, remove (saved to the file)
 //   source – the ChordPro text in a CodeMirror editor
 import { TextFileView, Platform, setIcon, Notice } from "obsidian";
-import * as cp from "./chordpro.js";
-import * as th from "./theory.js";
-import { renderSong } from "./render.js";
-import { createSourceEditor } from "./source-editor.js";
+import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
+import * as cp from "./chordpro.ts";
+import * as th from "./theory.ts";
+import { renderSong } from "./render.ts";
+import type { ChordRef } from "./render.ts";
+import { createSourceEditor } from "./source-editor.ts";
+import type { SourceEditor } from "./source-editor.ts";
+import { SONG_MODES } from "./settings.ts";
+import type { Clef, SongMode } from "./settings.ts";
+import { isRecord } from "./util.ts";
+import type ChordProPlugin from "./main.ts";
 
 export const VIEW_TYPE = "chordpro-song";
 export const EXTENSIONS = ["cho", "chordpro", "chopro", "crd"];
 
-const MODE_ICON = { view: "book-open", edit: "music", source: "code" };
+/** The chord popover: changing a chord, or adding one before letter `pos` of line `li`. */
+type PopState = { mode: "edit"; li: number; ci: number } | { mode: "add"; li: number; pos: number };
+
+/** A letter under the pointer: line index, letter position and its element. */
+interface Hit {
+  li: number;
+  pos: number;
+  el: HTMLElement;
+}
+
+/** Pointer gestures in edit mode: dragging a chord, or a tap on a line that may add one. */
+type Drag =
+  | { add: false; li: number; ci: number; x: number; y: number; el: HTMLElement; moving: boolean; target: Hit | null; ghost?: HTMLElement }
+  | { add: true; x: number; y: number; moving: false };
+
+/** A touch swipe over paged columns; samples are [timeStamp, clientX]. */
+interface Swipe {
+  id: number;
+  x: number;
+  y: number;
+  left: number;
+  touch: boolean;
+  moving: boolean;
+  samples: [number, number][];
+}
+
+const isSongMode = (v: unknown): v is SongMode => SONG_MODES.some((m) => m === v);
+// (no instanceof: elements of pop-out windows come from another window's constructors)
+const isNode = (t: EventTarget | null): t is Node => !!t && "nodeType" in t;
+const isElement = (t: EventTarget | null): t is Element => isNode(t) && t.nodeType === Node.ELEMENT_NODE;
+/** The element an event is aimed at, or null. */
+const targetEl = (e: Event): Element | null => (isElement(e.target) ? e.target : null);
 
 export class ChordProView extends TextFileView {
-  constructor(leaf, plugin) {
+  plugin: ChordProPlugin;
+  doc: cp.SongDoc;
+  mode: SongMode;
+  lastEditMode: SongMode = "edit";
+  sel: ChordRef | null = null;
+  pop: PopState | null = null;
+  undoStack: string[] = [];
+  redoStack: string[] = [];
+  src: SourceEditor | null = null;
+  srcEntry: string | null = null;
+  drag: Drag | null = null;
+
+  // created in onOpen()
+  toolbarEl!: HTMLElement;
+  scrollEl!: HTMLElement;
+  songEl!: HTMLElement;
+  popEl!: HTMLElement;
+  srcEl!: HTMLElement;
+  fsBarEl!: HTMLElement;
+  selBarEl!: HTMLElement;
+  readAction!: HTMLElement;
+  srcAction!: HTMLElement;
+  selLabel!: HTMLElement;
+  popInput!: HTMLInputElement;
+  popOk!: HTMLButtonElement;
+  popDel!: HTMLButtonElement;
+  popGerman!: HTMLInputElement;
+  popPalette!: HTMLElement;
+  // created by renderToolbar()
+  pagerEl: HTMLElement | null = null;
+  pagerLabel: HTMLElement | null = null;
+  fsPagerLabel: HTMLElement | null = null;
+
+  // columns and paging (see layoutColumns)
+  paged = false;
+  colStep = 0;
+  nCols = 1;
+  pageStep = 0;
+  totalColumns = 0;
+  maxColumn = 0;
+  endMark: HTMLElement | null = null;
+  anim: number | null = null;
+  swipe: Swipe | null = null;
+  wheelLock = 0;
+  wheelAcc = 0;
+  wheelT = 0;
+  resizeTimer: number | undefined;
+  snapTimer: number | undefined;
+
+  fullscreen = false;
+  realFullscreen = false;
+  outsideDoc: Document | null = null;
+
+  constructor(leaf: WorkspaceLeaf, plugin: ChordProPlugin) {
     super(leaf);
     this.plugin = plugin;
     this.doc = cp.parse("");
     this.mode = plugin.settings.defaultMode;
-    this.lastEditMode = "edit";
-    this.sel = null;
-    this.pop = null;
-    this.undoStack = [];
-    this.redoStack = [];
-    this.src = null;
-    this.srcEntry = null;
-    this.drag = null;
   }
 
-  getViewType() { return VIEW_TYPE; }
-  getIcon() { return "music"; }
-  getDisplayText() { return this.file?.basename ?? "Song"; }
-  canAcceptExtension(ext) { return EXTENSIONS.includes(ext); }
+  getViewType(): string { return VIEW_TYPE; }
+  override getIcon(): string { return "music"; }
+  override getDisplayText(): string { return this.file?.basename ?? "Song"; }
+  override canAcceptExtension(ext: string): boolean { return EXTENSIONS.includes(ext); }
 
-  getState() { return { ...super.getState(), mode: this.mode }; }
-  async setState(state, result) {
-    if (state?.mode && MODE_ICON[state.mode]) this.mode = state.mode;
+  override getState(): Record<string, unknown> { return { ...super.getState(), mode: this.mode }; }
+  override async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    if (isRecord(state) && isSongMode(state.mode)) this.mode = state.mode;
     await super.setState(state, result);
     this.applyMode();
   }
 
   // ------------------------------------------------------------ file data
 
-  getViewData() {
+  getViewData(): string {
     if (this.mode === "source" && this.src) return this.src.getText();
     return cp.serialize(this.doc);
   }
 
-  setViewData(data, clear) {
+  setViewData(data: string, clear: boolean): void {
     if (clear) {
       this.undoStack = [];
       this.redoStack = [];
@@ -61,7 +144,7 @@ export class ChordProView extends TextFileView {
     this.refresh();
   }
 
-  clear() {
+  clear(): void {
     this.doc = cp.parse("");
     this.undoStack = [];
     this.redoStack = [];
@@ -70,7 +153,7 @@ export class ChordProView extends TextFileView {
 
   // -------------------------------------------------------------- layout
 
-  async onOpen() {
+  override async onOpen(): Promise<void> {
     this.contentEl.addClass("cp-view");
     this.contentEl.tabIndex = -1;
     this.toolbarEl = this.contentEl.createDiv("cp-toolbar");
@@ -93,8 +176,8 @@ export class ChordProView extends TextFileView {
     this.registerDomEvent(this.songEl, "pointerup", (e) => this.onPointerUp(e));
     this.registerDomEvent(this.songEl, "pointercancel", () => this.cancelDrag());
     this.registerDomEvent(this.songEl, "dblclick", (e) => {
-      const c = e.target.closest(".cp-chord");
-      if (c && this.mode === "edit") this.openPop({ mode: "edit", li: +c.dataset.li, ci: +c.dataset.ci });
+      const c = targetEl(e)?.closest<HTMLElement>(".cp-chord");
+      if (c && this.mode === "edit") this.openPop({ mode: "edit", li: Number(c.dataset.li), ci: Number(c.dataset.ci) });
     });
     this.registerDomEvent(this.contentEl, "keydown", (e) => this.onKey(e));
     this.registerDomEvent(this.scrollEl, "scroll", () => { this.positionFloating(); this.updatePager(); });
@@ -111,34 +194,29 @@ export class ChordProView extends TextFileView {
     // fired at the element that left fullscreen and bubbles, so it works in pop-out windows too
     this.registerDomEvent(this.contentEl, "fullscreenchange", () => {
       // left real fullscreen another way (Esc, F11, system back): leave ours too
-      if (this.fullscreen && this.realFullscreen && this.contentEl.doc.fullscreenElement !== this.contentEl) this.setFullscreen(false);
+      if (this.fullscreen && this.realFullscreen && this.contentEl.doc.fullscreenElement !== this.contentEl) void this.setFullscreen(false);
     });
-    // close the chord popover on a click elsewhere; listens on the view's own window document
-    // (main or pop-out) only while the popover is open
-    this.outsidePointer = (e) => {
-      if (this.pop && !this.popEl.contains(e.target) && !this.songEl.contains(e.target)) this.closePop();
-    };
     this.register(() => this.unlistenOutside());
     this.buildPop();
     this.buildSelBar();
     this.applyMode();
   }
 
-  async onClose() {
+  override async onClose(): Promise<void> {
     this.stopAnim();
-    if (this.fullscreen) this.setFullscreen(false);
+    if (this.fullscreen) void this.setFullscreen(false);
     this.src?.destroy();
     this.src = null;
   }
 
-  onResize() {
+  override onResize(): void {
     window.clearTimeout(this.resizeTimer);
     this.resizeTimer = window.setTimeout(() => { this.layoutColumns(); this.updatePager(); this.positionFloating(); }, 60);
   }
 
   // --------------------------------------------------------------- modes
 
-  setMode(mode) {
+  setMode(mode: SongMode): void {
     if (mode === this.mode) return;
     if (this.mode === "source") this.leaveSource();
     if (mode !== "view") this.lastEditMode = mode;
@@ -149,10 +227,10 @@ export class ChordProView extends TextFileView {
     this.app.workspace.requestSaveLayout();
   }
 
-  toggleReading() { this.setMode(this.mode === "view" ? this.lastEditMode : "view"); }
-  toggleSource() { this.setMode(this.mode === "source" ? "edit" : "source"); }
+  toggleReading(): void { this.setMode(this.mode === "view" ? this.lastEditMode : "view"); }
+  toggleSource(): void { this.setMode(this.mode === "source" ? "edit" : "source"); }
 
-  applyMode() {
+  applyMode(): void {
     if (!this.songEl) return;
     const m = this.mode;
     this.contentEl.toggleClass("cp-mode-view", m === "view");
@@ -170,7 +248,7 @@ export class ChordProView extends TextFileView {
     if (m === "edit") this.contentEl.focus({ preventScroll: true });
   }
 
-  enterSource() {
+  enterSource(): void {
     const text = cp.serialize(this.doc);
     this.srcEntry = text;
     if (!this.src) {
@@ -185,7 +263,7 @@ export class ChordProView extends TextFileView {
   }
 
   /** Text edits in source mode become one undo step of the chord editor. */
-  leaveSource() {
+  leaveSource(): void {
     if (!this.src) return;
     const t = this.src.getText();
     if (this.srcEntry != null && t !== this.srcEntry) {
@@ -199,7 +277,7 @@ export class ChordProView extends TextFileView {
 
   // ------------------------------------------------------------- render
 
-  refresh() {
+  refresh(): void {
     if (!this.songEl) return;
     this.renderToolbar();
     if (this.mode === "source") return;
@@ -225,7 +303,7 @@ export class ChordProView extends TextFileView {
    *  - longer              → "pages" of n screen-high columns, scrolled sideways
    *  - only one column fits (phone) → normal vertical layout
    */
-  layoutColumns() {
+  layoutColumns(): void {
     const song = this.songEl, sc = this.scrollEl;
     const keepCol = this.paged ? this.currentColumn() : 0; // stay on the same column across re-layouts
     song.removeClass("cp-columns", "cp-paged");
@@ -250,7 +328,7 @@ export class ChordProView extends TextFileView {
     song.addClass("cp-measure-height");
     const title = [...song.querySelectorAll(".cp-title, .cp-subtitle, .cp-meta")].reduce((h, e) => h + e.getBoundingClientRect().height, 0);
     const avail = H - title - 8;
-    let best = null;
+    let best: { c: number; w: number; total: number; screens: number } | null = null;
     for (let c = 1; c <= maxCols; c++) {
       const w = Math.floor((W - (c - 1) * GAP) / c);
       song.style.setProperty("--cp-col-width", w + "px");
@@ -258,21 +336,22 @@ export class ChordProView extends TextFileView {
       const screens = Math.ceil(total / (avail * c));
       if (!best || screens < best.screens) best = { c, w, total, screens };
     }
-    if (best.c >= 2) {
+    if (best && best.c >= 2) {
       // long sections may continue in the next column; short ones stay together
       song.style.setProperty("--cp-col-width", best.w + "px");
       for (const sec of song.querySelectorAll(".cp-section")) sec.toggleClass("cp-split", sec.getBoundingClientRect().height > 0.4 * avail);
     }
     song.removeClass("cp-measure-height");
     song.style.removeProperty("--cp-col-width");
-    if (best.c < 2) return; // one column is as good: normal vertical layout
+    if (!best || best.c < 2) return; // one column is as good: normal vertical layout
+    const chosen = best;
 
-    const apply = (n, paged) => {
+    const apply = (n: number, paged: boolean) => {
       const colW = Math.floor((W - (n - 1) * GAP) / n);
       song.addClass("cp-columns");
       song.toggleClass("cp-paged", paged);
       song.style.setProperty("--cp-col-width", colW + "px");
-      song.style.setProperty("--cp-cols", n);
+      song.style.setProperty("--cp-cols", String(n));
       this.paged = paged;
       sc.toggleClass("cp-scroll-paged", paged);
       if (!paged) return;
@@ -286,7 +365,7 @@ export class ChordProView extends TextFileView {
       if (over > 0) song.style.setProperty("--cp-col-height", H - over + "px");
     };
     const pageIt = () => {
-      apply(best.c, true);
+      apply(chosen.c, true);
       // count the columns; a marker lets the last page scroll to a column boundary too
       const left = song.getBoundingClientRect().left + PAD_X;
       let right = 0;
@@ -297,7 +376,7 @@ export class ChordProView extends TextFileView {
       this.endMark.style.left = this.maxColumn * this.colStep + sc.clientWidth - 1 + "px";
       this.goToColumn(keepCol, true);
     };
-    if (best.screens > 1) return pageIt();
+    if (chosen.screens > 1) return pageIt();
     // fits on one screen by estimate; if the real layout still overflows, add a column, else page
     for (let n = best.c; n <= maxCols; n++) {
       apply(n, false);
@@ -311,14 +390,14 @@ export class ChordProView extends TextFileView {
   // and snaps, a tap turns one column (left third: back, elsewhere: forward), the mouse wheel
   // turns one column per notch. The scroller itself has overflow hidden; everything goes through here.
 
-  setupPaging() {
+  setupPaging(): void {
     const sc = this.scrollEl;
     this.registerDomEvent(sc, "pointerdown", (e) => this.swipeStart(e));
     this.registerDomEvent(sc, "pointermove", (e) => this.swipeMove(e));
     this.registerDomEvent(sc, "pointerup", (e) => this.swipeEnd(e, false));
     this.registerDomEvent(sc, "pointercancel", (e) => this.swipeEnd(e, true));
     // keep Obsidian's mobile sidebar swipe out of page swipes (except from the screen edges)
-    const guard = (e) => {
+    const guard = (e: TouchEvent) => {
       const x = e.touches[0]?.clientX ?? 0;
       if (this.paged && x > 30 && x < window.innerWidth - 30) e.stopPropagation();
     };
@@ -328,9 +407,9 @@ export class ChordProView extends TextFileView {
       if (!this.paged || e.ctrlKey) return;
       e.preventDefault();
       const now = performance.now();
-      if (now < (this.wheelLock ?? 0)) return;
+      if (now < this.wheelLock) return;
       const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 40 : 1);
-      this.wheelAcc = (now - (this.wheelT ?? 0) > 400 ? 0 : this.wheelAcc ?? 0) + d;
+      this.wheelAcc = (now - this.wheelT > 400 ? 0 : this.wheelAcc) + d;
       this.wheelT = now;
       if (Math.abs(this.wheelAcc) < 40) return;
       this.turnColumn(Math.sign(this.wheelAcc));
@@ -341,19 +420,20 @@ export class ChordProView extends TextFileView {
     this.registerDomEvent(sc, "scroll", () => {
       if (!this.paged || this.anim || this.swipe?.moving) return;
       window.clearTimeout(this.snapTimer);
-      this.snapTimer = window.setTimeout(() => this.paged && !this.anim && !this.swipe?.moving && this.goToColumn(this.currentColumn()), 150);
+      this.snapTimer = window.setTimeout(() => { if (this.paged && !this.anim && !this.swipe?.moving) this.goToColumn(this.currentColumn()); }, 150);
     });
   }
 
-  swipeStart(e) {
+  swipeStart(e: PointerEvent): void {
     if (!this.paged || !e.isPrimary || e.button > 0) return;
-    if (e.target.closest(".cp-pop, .cp-selbar")) return;
-    if (this.mode === "edit" && e.target.closest(".cp-chord")) return; // chord drag
+    const t = targetEl(e);
+    if (t?.closest(".cp-pop, .cp-selbar")) return;
+    if (this.mode === "edit" && t?.closest(".cp-chord")) return; // chord drag
     this.stopAnim();
     this.swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, left: this.scrollEl.scrollLeft, touch: e.pointerType !== "mouse", moving: false, samples: [[e.timeStamp, e.clientX]] };
   }
 
-  swipeMove(e) {
+  swipeMove(e: PointerEvent): void {
     const s = this.swipe;
     if (!s || e.pointerId !== s.id) return;
     const dx = e.clientX - s.x, dy = e.clientY - s.y;
@@ -369,7 +449,7 @@ export class ChordProView extends TextFileView {
     while (s.samples.length > 2 && e.timeStamp - s.samples[0][0] > 100) s.samples.shift();
   }
 
-  swipeEnd(e, cancelled) {
+  swipeEnd(e: PointerEvent, cancelled: boolean): void {
     const s = this.swipe;
     if (!s || e.pointerId !== s.id) return;
     this.swipe = null;
@@ -387,27 +467,27 @@ export class ChordProView extends TextFileView {
     this.turnColumn(e.clientX < r.left + r.width / 3 ? -1 : 1);
   }
 
-  currentColumn() {
+  currentColumn(): number {
     return Math.round(this.scrollEl.scrollLeft / this.colStep);
   }
 
-  turnColumn(dir) {
+  turnColumn(dir: number): void {
     this.goToColumn(this.currentColumn() + dir);
   }
 
-  goToColumn(i, instant = false) {
+  goToColumn(i: number, instant = false): void {
     const target = Math.max(0, Math.min(this.maxColumn, i)) * this.colStep;
     if (instant) { this.stopAnim(); this.scrollEl.scrollLeft = target; return; }
     this.animateTo(target);
   }
 
-  animateTo(x) {
+  animateTo(x: number): void {
     const sc = this.scrollEl;
     this.stopAnim();
     const from = sc.scrollLeft, d = x - from;
     if (Math.abs(d) < 1) { sc.scrollLeft = x; this.updatePager(); return; }
     const dur = Math.min(380, 160 + Math.abs(d) * 0.25), t0 = performance.now();
-    const step = (now) => {
+    const step = (now: number) => {
       const p = Math.min(1, (now - t0) / dur);
       sc.scrollLeft = from + d * (1 - Math.pow(1 - p, 3));
       this.anim = p < 1 ? window.requestAnimationFrame(step) : null;
@@ -416,12 +496,12 @@ export class ChordProView extends TextFileView {
     this.anim = window.requestAnimationFrame(step);
   }
 
-  stopAnim() {
+  stopAnim(): void {
     if (this.anim) window.cancelAnimationFrame(this.anim);
     this.anim = null;
   }
 
-  updatePager() {
+  updatePager(): void {
     if (!this.pagerEl) return;
     const pages = this.paged ? Math.ceil(this.totalColumns / this.nCols) : 1;
     this.pagerEl.toggle(pages > 1);
@@ -430,38 +510,38 @@ export class ChordProView extends TextFileView {
     const first = this.currentColumn();
     const label = `${first >= this.maxColumn ? pages : Math.min(pages, Math.floor(first / this.nCols) + 1)}/${pages}`;
     this.fsPagerLabel?.setText(label);
-    this.pagerLabel.setText(`${first >= this.maxColumn ? pages : Math.min(pages, Math.floor(first / this.nCols) + 1)}/${pages}`);
+    this.pagerLabel?.setText(`${first >= this.maxColumn ? pages : Math.min(pages, Math.floor(first / this.nCols) + 1)}/${pages}`);
   }
 
   /** Turn one page (paged columns) or scroll one screen. */
-  page(dir) {
+  page(dir: number): void {
     const sc = this.scrollEl;
     if (this.paged) this.goToColumn(this.currentColumn() + dir * this.nCols);
     else sc.scrollBy({ top: dir * (sc.clientHeight - 40), behavior: "smooth" });
   }
 
-  chordNames() {
+  chordNames(): string[] {
     return this.doc.lines.filter((l) => l.type === "lyric").flatMap((l) => l.chords.map((c) => c.name));
   }
 
   /** {key, declared}: from {key: …} or guessed from the chords. */
-  currentKey() {
-    const d = this.doc.lines.find((l) => l.type === "directive" && l.name === "key");
+  currentKey(): { key: th.Key | null; declared: boolean } {
+    const d = this.doc.lines.find((l): l is cp.DirectiveLine => l.type === "directive" && l.name === "key");
     const k = d && th.parseKey(d.value ?? "");
     if (k) return { key: k, declared: true };
     return { key: th.detectKey(this.chordNames()), declared: false };
   }
 
-  viewOffset() { return (this.file && this.plugin.settings.viewTranspose[this.file.path]) || 0; }
+  viewOffset(): number { return (this.file && this.plugin.settings.viewTranspose[this.file.path]) || 0; }
 
-  viewTransposer() {
+  viewTransposer(): ((name: string) => string) | null {
     const off = this.viewOffset();
     const { key } = this.currentKey();
     if (!off || !key) return null;
     return th.transposer(key, th.shiftKey(key, off));
   }
 
-  async setViewOffset(semis) {
+  async setViewOffset(semis: number): Promise<void> {
     if (!this.file) return;
     const v = ((semis % 12) + 18) % 12 - 6; // keep within −6…+5
     if (v) this.plugin.settings.viewTranspose[this.file.path] = v;
@@ -470,7 +550,7 @@ export class ChordProView extends TextFileView {
     this.refresh();
   }
 
-  renderToolbar() {
+  renderToolbar(): void {
     const bar = this.toolbarEl;
     bar.empty();
     if (this.mode === "source") { bar.hide(); return; }
@@ -481,12 +561,13 @@ export class ChordProView extends TextFileView {
     const view = this.mode === "view";
     const off = view ? this.viewOffset() : 0;
     const shown = key && off ? th.shiftKey(key, off) : key;
+    const pcOf = (value: string) => { const k = th.parseKey(value); return k ? th.pc(k.tonic) : NaN; };
 
     const keyGroup = bar.createDiv("cp-group");
     if (view || !key) {
-      keyGroup.createSpan({ cls: "cp-label", text: key ? th.keyName(shown, g) : "No chords" });
+      keyGroup.createSpan({ cls: "cp-label", text: shown ? th.keyName(shown, g) : "No chords" });
       if (key && off) keyGroup.createSpan({ cls: "cp-muted", text: `(written in ${th.keyName(key, g)})` });
-      else if (key && !declared) keyGroup.createSpan({ cls: "cp-muted", text: "(guessed)" });
+      else if (key && !declared) keyGroup.createSpan({ cls: "cp-muted", text: "(Guessed)" });
     } else {
       keyGroup.createSpan({ cls: "cp-label", text: "Key" });
       const sel = keyGroup.createEl("select", { cls: "dropdown" });
@@ -500,11 +581,11 @@ export class ChordProView extends TextFileView {
     }
     if (shown) keyGroup.append(signatureEl(shown, s.clef, g, () => {
       s.clef = s.clef === "bass" ? "treble" : "bass";
-      this.plugin.saveSettings();
+      void this.plugin.saveSettings();
       this.renderToolbar();
     }));
 
-    if (key) {
+    if (key && shown) {
       const tr = bar.createDiv("cp-group");
       const down = tr.createEl("button", { text: "−½" });
       down.title = view ? "Show a semitone lower (file unchanged)" : "Transpose the song a semitone down";
@@ -514,16 +595,16 @@ export class ChordProView extends TextFileView {
         const o = sel.createEl("option", { text: th.keyName(k, g) + (th.pc(k.tonic) === th.pc(key.tonic) ? (view ? " (original)" : "") : "") });
         o.value = th.keyValue(k);
       }
-      sel.value = [...sel.options].find((o) => th.pc(th.parseKey(o.value).tonic) === th.pc(shown.tonic))?.value ?? "";
+      sel.value = [...sel.options].find((o) => pcOf(o.value) === th.pc(shown.tonic))?.value ?? "";
       const up = tr.createEl("button", { text: "+½" });
       up.title = view ? "Show a semitone higher (file unchanged)" : "Transpose the song a semitone up";
       if (view) {
-        down.onclick = () => this.setViewOffset(off - 1);
-        up.onclick = () => this.setViewOffset(off + 1);
-        sel.onchange = () => this.setViewOffset(th.pc(th.parseKey(sel.value).tonic) - th.pc(key.tonic));
+        down.onclick = () => { void this.setViewOffset(off - 1); };
+        up.onclick = () => { void this.setViewOffset(off + 1); };
+        sel.onchange = () => { void this.setViewOffset(pcOf(sel.value) - th.pc(key.tonic)); };
         if (off) {
           const reset = tr.createEl("button", { text: "Original" });
-          reset.onclick = () => this.setViewOffset(0);
+          reset.onclick = () => { void this.setViewOffset(0); };
         }
       } else {
         down.onclick = () => this.transposeFile(th.shiftKey(key, -1));
@@ -533,9 +614,9 @@ export class ChordProView extends TextFileView {
     }
 
     const opts = bar.createDiv("cp-group");
-    toggle(opts, "Chord tones", s.tones, "Show the notes of every chord", (v) => { s.tones = v; this.plugin.saveSettings(); this.plugin.refreshViews(); });
-    toggle(opts, "Columns", s.columns, "Use the full width: several columns instead of scrolling down", (v) => { s.columns = v; this.plugin.saveSettings(); this.plugin.refreshViews(); });
-    toggle(opts, "German names", s.german, "H, B, Fis, fis-Moll for tones and keys", (v) => { s.german = v; this.plugin.saveSettings(); this.plugin.refreshViews(); });
+    toggle(opts, "Chord tones", s.tones, "Show the notes of every chord", (v) => { s.tones = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
+    toggle(opts, "Columns", s.columns, "Use the full width: several columns instead of scrolling down", (v) => { s.columns = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
+    toggle(opts, "German names", s.german, "H, B, Fis, fis-Moll for tones and keys", (v) => { s.german = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
 
     const right = bar.createDiv("cp-group cp-right");
     this.pagerEl = right.createDiv("cp-pager");
@@ -543,28 +624,28 @@ export class ChordProView extends TextFileView {
     this.pagerLabel = this.pagerEl.createSpan("cp-muted");
     iconButton(this.pagerEl, "chevron-right", "Next page (PageDown / Space)", () => this.page(1));
     this.pagerEl.hide();
-    const tools = (parent) => {
+    const tools = (parent: HTMLElement) => {
       if (view) {
-        iconButton(parent, "zoom-out", "Smaller text", () => this.fontSize(-1));
-        iconButton(parent, "zoom-in", "Larger text", () => this.fontSize(1));
+        iconButton(parent, "zoom-out", "Smaller text", () => { void this.fontSize(-1); });
+        iconButton(parent, "zoom-in", "Larger text", () => { void this.fontSize(1); });
       } else {
         iconButton(parent, "undo-2", "Undo (Ctrl+Z)", () => this.undo()).disabled = !this.undoStack.length;
         iconButton(parent, "redo-2", "Redo (Ctrl+Shift+Z)", () => this.redo()).disabled = !this.redoStack.length;
       }
     };
     tools(right);
-    iconButton(right, "maximize", "Fullscreen", () => this.setFullscreen(true));
+    iconButton(right, "maximize", "Fullscreen", () => { void this.setFullscreen(true); });
 
     const fs = this.fsBarEl;
     fs.empty();
     this.fsPagerLabel = fs.createSpan("cp-muted cp-fs-page");
     tools(fs);
-    iconButton(fs, "minimize", "Exit fullscreen (Esc)", () => this.setFullscreen(false));
+    iconButton(fs, "minimize", "Exit fullscreen (Esc)", () => { void this.setFullscreen(false); });
     this.registerDomEvent(fs, "pointerdown", (e) => e.stopPropagation());
   }
 
   /** Fullscreen: real fullscreen where the platform allows it, and in any case the view covers the whole app window. */
-  async setFullscreen(on) {
+  async setFullscreen(on: boolean): Promise<void> {
     if (!this.contentEl || !!on === !!this.fullscreen) return;
     this.fullscreen = !!on;
     this.contentEl.toggleClass("cp-fullscreen", this.fullscreen);
@@ -584,7 +665,7 @@ export class ChordProView extends TextFileView {
     this.contentEl.focus({ preventScroll: true });
   }
 
-  async fontSize(d) {
+  async fontSize(d: number): Promise<void> {
     const s = this.plugin.settings;
     s.viewFontSize = Math.max(12, Math.min(40, s.viewFontSize + d * 2));
     await this.plugin.saveSettings();
@@ -593,7 +674,7 @@ export class ChordProView extends TextFileView {
 
   // ---------------------------------------------------- changes & undo
 
-  change(fn) {
+  change(fn: (doc: cp.SongDoc) => void): void {
     const before = cp.serialize(this.doc);
     fn(this.doc);
     const after = cp.serialize(this.doc);
@@ -607,7 +688,7 @@ export class ChordProView extends TextFileView {
     this.refresh();
   }
 
-  restore(text) {
+  restore(text: string): void {
     this.doc = cp.parse(text);
     this.data = text;
     this.sel = null;
@@ -615,10 +696,10 @@ export class ChordProView extends TextFileView {
     this.requestSave();
     this.refresh();
   }
-  undo() { if (this.undoStack.length) { this.redoStack.push(cp.serialize(this.doc)); this.restore(this.undoStack.pop()); } }
-  redo() { if (this.redoStack.length) { this.undoStack.push(cp.serialize(this.doc)); this.restore(this.redoStack.pop()); } }
+  undo(): void { const prev = this.undoStack.pop(); if (prev !== undefined) { this.redoStack.push(cp.serialize(this.doc)); this.restore(prev); } }
+  redo(): void { const next = this.redoStack.pop(); if (next !== undefined) { this.undoStack.push(cp.serialize(this.doc)); this.restore(next); } }
 
-  transposeFile(target) {
+  transposeFile(target: th.Key | null): void {
     const { key, declared } = this.currentKey();
     if (!key || !target || (th.pc(key.tonic) === th.pc(target.tonic) && key.minor === target.minor)) return;
     const tr = th.transposer(key, target);
@@ -631,36 +712,44 @@ export class ChordProView extends TextFileView {
 
   // --------------------------------------------------------- selection
 
-  line(li) { return this.doc.lines[li]; }
+  /** Lyric line `li`, or null if that isn't one. */
+  line(li: number): cp.LyricLine | null {
+    const l = this.doc.lines[li];
+    return l?.type === "lyric" ? l : null;
+  }
 
-  select(li, ci) {
+  select(li: number | null, ci = 0): void {
     this.sel = li == null ? null : { li, ci };
     this.refresh();
     this.selectedEl()?.scrollIntoView({ block: "nearest", inline: "nearest" });
     this.positionFloating();
   }
 
-  selectedEl() {
-    return this.sel ? this.songEl.querySelector(`.cp-chord[data-li="${this.sel.li}"][data-ci="${this.sel.ci}"]`) : null;
+  selectedEl(): HTMLElement | null {
+    return this.sel ? this.songEl.querySelector<HTMLElement>(`.cp-chord[data-li="${this.sel.li}"][data-ci="${this.sel.ci}"]`) : null;
   }
 
-  moveSelected(toLi, pos) {
+  moveSelected(toLi: number, pos: number): void {
+    if (!this.sel) return;
     const { li, ci } = this.sel;
-    let idx;
-    this.change(() => { idx = cp.moveChord(this.line(li), ci, this.line(toLi), pos); });
+    const from = this.line(li), to = this.line(toLi);
+    if (!from || !to) return;
+    let idx = 0;
+    this.change(() => { idx = cp.moveChord(from, ci, to, pos); });
     this.select(toLi, idx);
   }
 
-  nudge(kind, dir) {
+  nudge(kind: "char" | "word" | "line", dir: number): void {
     if (!this.sel) return;
     const line = this.line(this.sel.li);
-    const chord = line.chords[this.sel.ci];
-    if (!chord) return;
+    const chord = line?.chords[this.sel.ci];
+    if (!line || !chord) return;
     const pos = Math.min(chord.pos, line.text.length);
     if (kind === "line") {
       const lines = this.doc.lines;
       for (let i = this.sel.li + dir; i >= 0 && i < lines.length; i += dir) {
-        if (lines[i].type === "lyric") return this.moveSelected(i, Math.min(pos, lines[i].text.length));
+        const l = lines[i];
+        if (l.type === "lyric") return this.moveSelected(i, Math.min(pos, l.text.length));
       }
       return;
     }
@@ -668,38 +757,40 @@ export class ChordProView extends TextFileView {
     if (np >= 0 && np <= line.text.length && np !== pos) this.moveSelected(this.sel.li, np);
   }
 
-  removeSelected() {
+  removeSelected(): void {
     if (!this.sel) return;
     const { li, ci } = this.sel;
-    this.change(() => cp.removeChord(this.line(li), ci));
-    const n = this.line(li).chords.length;
+    const line = this.line(li);
+    if (!line) return;
+    this.change(() => { cp.removeChord(line, ci); });
+    const n = line.chords.length;
     n ? this.select(li, Math.min(ci, n - 1)) : this.select(null);
   }
 
-  allChordRefs() {
-    const out = [];
+  allChordRefs(): ChordRef[] {
+    const out: ChordRef[] = [];
     this.doc.lines.forEach((l, li) => { if (l.type === "lyric") l.chords.forEach((_, ci) => out.push({ li, ci })); });
     return out;
   }
 
   // ---------------------------------------------------------- floating UI
 
-  buildSelBar() {
+  buildSelBar(): void {
     const b = this.selBarEl;
     this.selLabel = b.createSpan("cp-selbar-label");
-    const btn = (icon, label, fn) => iconButton(b, icon, label, (e) => { e.preventDefault(); fn(); this.contentEl.focus({ preventScroll: true }); });
+    const btn = (icon: string, label: string, fn: () => void) => iconButton(b, icon, label, (e) => { e.preventDefault(); fn(); this.contentEl.focus({ preventScroll: true }); });
     btn("chevrons-left", "Previous word (Shift+←)", () => this.nudge("word", -1));
     btn("chevron-left", "One letter left (←)", () => this.nudge("char", -1));
     btn("chevron-right", "One letter right (→)", () => this.nudge("char", 1));
     btn("chevrons-right", "Next word (Shift+→)", () => this.nudge("word", 1));
     btn("arrow-up", "Line above (↑)", () => this.nudge("line", -1));
     btn("arrow-down", "Line below (↓)", () => this.nudge("line", 1));
-    btn("pencil", "Change chord (Enter)", () => this.sel && this.openPop({ mode: "edit", ...this.sel }));
+    btn("pencil", "Change chord (Enter)", () => { if (this.sel) this.openPop({ mode: "edit", ...this.sel }); });
     btn("trash-2", "Remove chord (Del)", () => this.removeSelected());
     this.registerDomEvent(b, "pointerdown", (e) => e.stopPropagation());
   }
 
-  buildPop() {
+  buildPop(): void {
     const p = this.popEl;
     const form = p.createEl("form", { cls: "cp-pop-form" });
     this.popInput = form.createEl("input", { type: "text", attr: { autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "Chord, e.g. Em" } });
@@ -711,22 +802,29 @@ export class ChordProView extends TextFileView {
     this.popPalette = p.createDiv("cp-pop-palette");
     form.addEventListener("submit", (e) => { e.preventDefault(); this.applyPop(this.popInput.value); });
     this.popDel.onclick = () => { const pp = this.pop; this.closePop(); if (pp?.mode === "edit") { this.sel = { li: pp.li, ci: pp.ci }; this.removeSelected(); } };
-    this.popGerman.onchange = () => { this.plugin.settings.germanInput = this.popGerman.checked; this.plugin.saveSettings(); };
+    this.popGerman.onchange = () => { this.plugin.settings.germanInput = this.popGerman.checked; void this.plugin.saveSettings(); };
     this.popInput.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.closePop(); this.contentEl.focus(); } });
   }
 
-  unlistenOutside() {
+  // close the chord popover on a click elsewhere; listens on the view's own window document
+  // (main or pop-out) only while the popover is open
+  outsidePointer = (e: PointerEvent): void => {
+    const t = isNode(e.target) ? e.target : null;
+    if (this.pop && !this.popEl.contains(t) && !this.songEl.contains(t)) this.closePop();
+  };
+
+  unlistenOutside(): void {
     this.outsideDoc?.removeEventListener("pointerdown", this.outsidePointer, true);
     this.outsideDoc = null;
   }
 
-  openPop(p) {
+  openPop(p: PopState): void {
     this.pop = p;
     this.unlistenOutside();
     this.outsideDoc = this.contentEl.doc;
     this.outsideDoc.addEventListener("pointerdown", this.outsidePointer, true);
     const edit = p.mode === "edit";
-    this.popInput.value = edit ? this.line(p.li).chords[p.ci].name : this.plugin.lastChord ?? "";
+    this.popInput.value = p.mode === "edit" ? this.line(p.li)?.chords[p.ci]?.name ?? "" : this.plugin.lastChord;
     this.popOk.setText(edit ? "Change" : "Add");
     this.popDel.toggle(edit);
     this.popGerman.checked = this.plugin.settings.germanInput;
@@ -741,14 +839,14 @@ export class ChordProView extends TextFileView {
     this.popInput.select();
   }
 
-  closePop() {
+  closePop(): void {
     this.pop = null;
     this.unlistenOutside();
     this.popEl?.hide();
     this.songEl?.querySelectorAll(".cp-ch.is-target").forEach((e) => e.removeClass("is-target"));
   }
 
-  applyPop(name, convert = this.plugin.settings.germanInput) {
+  applyPop(name: string, convert = this.plugin.settings.germanInput): void {
     const p = this.pop;
     if (!p) return;
     name = name.trim().replace(/^\[|\]$/g, "");
@@ -756,22 +854,24 @@ export class ChordProView extends TextFileView {
     if (!name) { if (p.mode === "edit") { this.sel = { li: p.li, ci: p.ci }; this.removeSelected(); } return; }
     if (convert) name = cp.germanToEnglish(name);
     this.plugin.lastChord = name;
+    const line = this.line(p.li);
+    if (!line) return;
     if (p.mode === "edit") {
-      this.change(() => { this.line(p.li).chords[p.ci].name = name; });
+      this.change(() => { const c = line.chords[p.ci]; if (c) c.name = name; });
       this.select(p.li, p.ci);
     } else {
-      let idx;
-      this.change(() => { idx = cp.insertChord(this.line(p.li), p.pos, name); });
+      let idx = 0;
+      this.change(() => { idx = cp.insertChord(line, p.pos, name); });
       this.select(p.li, idx);
     }
     this.contentEl.focus({ preventScroll: true });
   }
 
   /** Place the chord popover and the selection toolbar next to their targets. */
-  positionFloating() {
+  positionFloating(): void {
     if (!this.scrollEl) return;
     const base = this.scrollEl.getBoundingClientRect();
-    const place = (elm, r, below) => {
+    const place = (elm: HTMLElement, r: DOMRect, below: boolean) => {
       const w = elm.offsetWidth;
       const sl = this.scrollEl.scrollLeft;
       const left = sl + Math.max(4, Math.min(r.left - base.left - 8, this.scrollEl.clientWidth - w - 4));
@@ -784,23 +884,23 @@ export class ChordProView extends TextFileView {
       const a = this.pop.mode === "edit"
         ? this.songEl.querySelector(`.cp-chord[data-li="${this.pop.li}"][data-ci="${this.pop.ci}"]`)
         : this.songEl.querySelector(`.cp-line[data-li="${this.pop.li}"] .cp-ch[data-pos="${this.pop.pos}"]`);
-      if (!a) return this.closePop();
+      if (!a) { this.closePop(); return; }
       if (this.pop.mode === "add") a.addClass("is-target");
       place(this.popEl, a.getBoundingClientRect(), true);
     }
     const sel = this.mode === "edit" && !this.drag?.moving ? this.selectedEl() : null;
     this.selBarEl.toggle(!!sel);
-    if (sel) this.selLabel.setText(this.line(this.sel.li).chords[this.sel.ci]?.name ?? "");
+    if (sel && this.sel) this.selLabel.setText(this.line(this.sel.li)?.chords[this.sel.ci]?.name ?? "");
   }
 
   // -------------------------------------------------------- pointer / drag
 
-  hitTest(x, y) {
-    let lineEl = this.contentEl.doc.elementFromPoint(x, y)?.closest?.(".cp-line");
+  hitTest(x: number, y: number): Hit | null {
+    let lineEl = this.contentEl.doc.elementFromPoint(x, y)?.closest<HTMLElement>(".cp-line");
     if (lineEl && !this.songEl.contains(lineEl)) lineEl = null;
     if (!lineEl) {
-      let best = null;
-      for (const l of this.songEl.querySelectorAll(".cp-line")) {
+      let best: { l: HTMLElement; d: number } | null = null;
+      for (const l of this.songEl.querySelectorAll<HTMLElement>(".cp-line")) {
         const r = l.getBoundingClientRect();
         const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
         if (d < 14 && (!best || d < best.d)) best = { l, d };
@@ -808,31 +908,32 @@ export class ChordProView extends TextFileView {
       lineEl = best?.l;
     }
     if (!lineEl) return null;
-    let best = null;
-    for (const c of lineEl.querySelectorAll(".cp-ch")) {
+    let best: { c: HTMLElement; score: number } | null = null;
+    for (const c of lineEl.querySelectorAll<HTMLElement>(".cp-ch")) {
       const r = c.getBoundingClientRect();
       const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
       const dy = y < r.top ? (r.top - y) * 0.5 : y > r.bottom ? (y - r.bottom) * 1.5 : 0;
       const score = dy * 3 + dx;
       if (!best || score < best.score) best = { c, score };
     }
-    return best ? { li: +lineEl.dataset.li, pos: +best.c.dataset.pos, el: best.c } : null;
+    return best ? { li: Number(lineEl.dataset.li), pos: Number(best.c.dataset.pos), el: best.c } : null;
   }
 
-  onPointerDown(e) {
+  onPointerDown(e: PointerEvent): void {
     if (this.mode !== "edit" || e.button !== 0) return;
-    const chordEl = e.target.closest(".cp-chord");
+    const t = targetEl(e);
+    const chordEl = t?.closest<HTMLElement>(".cp-chord");
     if (chordEl) {
       e.preventDefault(); // no text selection / native drag …
       this.contentEl.focus({ preventScroll: true }); // … but keep keyboard focus in the view
-      this.drag = { li: +chordEl.dataset.li, ci: +chordEl.dataset.ci, x: e.clientX, y: e.clientY, el: chordEl, moving: false, target: null };
+      this.drag = { add: false, li: Number(chordEl.dataset.li), ci: Number(chordEl.dataset.ci), x: e.clientX, y: e.clientY, el: chordEl, moving: false, target: null };
       chordEl.setPointerCapture(e.pointerId);
       return;
     }
-    if (e.target.closest(".cp-line")) this.drag = { add: true, x: e.clientX, y: e.clientY };
+    if (t?.closest(".cp-line")) this.drag = { add: true, x: e.clientX, y: e.clientY, moving: false };
   }
 
-  onPointerMove(e) {
+  onPointerMove(e: PointerEvent): void {
     const d = this.drag;
     if (!d || d.add) return;
     if (!d.moving && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
@@ -841,10 +942,12 @@ export class ChordProView extends TextFileView {
       this.closePop();
       this.selBarEl.hide();
       d.el.addClass("is-dragging");
-      d.ghost = this.contentEl.doc.body.createDiv({ cls: "cp-ghost", text: this.line(d.li).chords[d.ci].name });
+      d.ghost = this.contentEl.doc.body.createDiv({ cls: "cp-ghost", text: this.line(d.li)?.chords[d.ci]?.name ?? "" });
     }
-    d.ghost.style.left = e.clientX + "px";
-    d.ghost.style.top = e.clientY + "px";
+    if (d.ghost) {
+      d.ghost.style.left = e.clientX + "px";
+      d.ghost.style.top = e.clientY + "px";
+    }
     this.songEl.querySelectorAll(".cp-ch.is-drop").forEach((c) => c.removeClass("is-drop"));
     d.target = this.hitTest(e.clientX, e.clientY);
     d.target?.el.addClass("is-drop");
@@ -855,11 +958,11 @@ export class ChordProView extends TextFileView {
     else if (this.paged && !this.anim && e.clientX < r.left + 30) this.turnColumn(-1);
   }
 
-  onPointerUp(e) {
+  onPointerUp(e: PointerEvent): void {
     const d = this.drag;
     this.drag = null;
     if (!d) return;
-    d.ghost?.remove();
+    if (!d.add) d.ghost?.remove();
     this.songEl.querySelectorAll(".cp-ch.is-drop").forEach((c) => c.removeClass("is-drop"));
     if (d.add) {
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return; // scrolling or selecting text
@@ -873,32 +976,33 @@ export class ChordProView extends TextFileView {
     else this.refresh();
   }
 
-  cancelDrag() {
-    this.drag?.ghost?.remove();
+  cancelDrag(): void {
+    if (this.drag && !this.drag.add) this.drag.ghost?.remove();
     this.drag = null;
     this.refresh();
   }
 
   // ------------------------------------------------------------- keyboard
 
-  onKey(e) {
+  onKey(e: KeyboardEvent): void {
+    const t = targetEl(e);
     if (e.key === "Escape" && this.fullscreen && !this.pop && !(this.mode === "edit" && this.sel)) {
       e.preventDefault();
-      this.setFullscreen(false);
+      void this.setFullscreen(false);
       return;
     }
-    if (["PageDown", "PageUp", " "].includes(e.key) && this.mode === "view" && !e.target.matches("input, select, textarea")) {
+    if (["PageDown", "PageUp", " "].includes(e.key) && this.mode === "view" && !t?.matches("input, select, textarea")) {
       e.preventDefault();
       this.page(e.key === "PageUp" || (e.key === " " && e.shiftKey) ? -1 : 1);
       return;
     }
-    if (["ArrowLeft", "ArrowRight"].includes(e.key) && this.mode === "view" && this.paged && !e.target.matches("input, select, textarea")) {
+    if (["ArrowLeft", "ArrowRight"].includes(e.key) && this.mode === "view" && this.paged && !t?.matches("input, select, textarea")) {
       e.preventDefault();
       this.turnColumn(e.key === "ArrowLeft" ? -1 : 1);
       return;
     }
     if (this.mode !== "edit") return;
-    if (e.target.closest(".cp-pop, .cp-toolbar") || e.target.matches("input, textarea, select")) return;
+    if (t && (t.closest(".cp-pop, .cp-toolbar") || t.matches("input, textarea, select"))) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); return; }
     if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); this.redo(); return; }
@@ -907,32 +1011,35 @@ export class ChordProView extends TextFileView {
       const refs = this.allChordRefs();
       if (!refs.length) return;
       e.preventDefault();
-      let i = this.sel ? refs.findIndex((r) => r.li === this.sel.li && r.ci === this.sel.ci) : -1;
+      const sel = this.sel;
+      let i = sel ? refs.findIndex((r) => r.li === sel.li && r.ci === sel.ci) : -1;
       i = (i + (e.shiftKey ? -1 : 1) + refs.length) % refs.length;
       this.select(refs[i].li, refs[i].ci);
       return;
     }
-    if (!this.sel) return;
-    const keys = {
+    const sel = this.sel;
+    if (!sel) return;
+    const keys: Partial<Record<string, () => void>> = {
       ArrowLeft: () => this.nudge(e.shiftKey ? "word" : "char", -1),
       ArrowRight: () => this.nudge(e.shiftKey ? "word" : "char", 1),
       ArrowUp: () => this.nudge("line", -1),
       ArrowDown: () => this.nudge("line", 1),
       Delete: () => this.removeSelected(),
       Backspace: () => this.removeSelected(),
-      Enter: () => this.openPop({ mode: "edit", ...this.sel }),
-      F2: () => this.openPop({ mode: "edit", ...this.sel }),
+      Enter: () => this.openPop({ mode: "edit", ...sel }),
+      F2: () => this.openPop({ mode: "edit", ...sel }),
       Escape: () => this.select(null),
     };
-    if (keys[e.key]) { e.preventDefault(); e.stopPropagation(); keys[e.key](); }
+    const action = keys[e.key];
+    if (action) { e.preventDefault(); e.stopPropagation(); action(); }
   }
 }
 
 // ------------------------------------------------------------- helpers
 
-export function setKeyDirective(doc, key) {
+export function setKeyDirective(doc: cp.SongDoc, key: th.Key): void {
   const value = th.keyValue(key);
-  const line = { type: "directive", name: "key", value, raw: `{key: ${value}}` };
+  const line: cp.DirectiveLine = { type: "directive", name: "key", value, raw: `{key: ${value}}` };
   const li = doc.lines.findIndex((l) => l.type === "directive" && l.name === "key");
   if (li >= 0) doc.lines[li] = line;
   else {
@@ -941,7 +1048,7 @@ export function setKeyDirective(doc, key) {
   }
 }
 
-function keyOptions(select, current, german) {
+function keyOptions(select: HTMLSelectElement, current: th.Key, german: boolean): void {
   for (const minor of current.minor ? [true, false] : [false, true]) {
     const grp = select.createEl("optgroup", { attr: { label: minor ? "minor" : "major" } });
     for (const k of th.commonKeys(minor)) grp.createEl("option", { text: th.keyName(k, german), value: th.keyValue(k) });
@@ -951,7 +1058,7 @@ function keyOptions(select, current, german) {
   select.value = v;
 }
 
-function toggle(parent, label, value, title, onChange) {
+function toggle(parent: HTMLElement, label: string, value: boolean, title: string, onChange: (checked: boolean) => void): HTMLElement {
   const l = parent.createEl("label", { cls: "cp-toggle", attr: { title } });
   const cb = l.createEl("input", { type: "checkbox" });
   cb.checked = value;
@@ -960,7 +1067,7 @@ function toggle(parent, label, value, title, onChange) {
   return l;
 }
 
-function iconButton(parent, icon, label, onClick) {
+function iconButton(parent: HTMLElement, icon: string, label: string, onClick: (e: MouseEvent) => void): HTMLButtonElement {
   const b = parent.createEl("button", { cls: "clickable-icon cp-icon-btn", attr: { "aria-label": label, type: "button" } });
   setIcon(b, icon);
   b.onclick = onClick;
@@ -972,36 +1079,22 @@ const SHARP_POS = [8, 5, 9, 6, 3, 7, 4];
 const FLAT_POS = [4, 7, 3, 6, 2, 5, 1];
 
 /** Key signature: small staff + ♯♯♯ + note names. Click switches treble / bass clef. */
-function signatureEl(key, clef, german, onClick) {
+function signatureEl(key: th.Key, clef: Clef, german: boolean, onClick: () => void): HTMLElement {
   const sig = th.keySignature(key);
   const wrap = createSpan({ cls: "cp-sig" });
   wrap.title = `${th.keyName(key, german)}: ${sig.count ? sig.count + (sig.type === "#" ? " sharp" : " flat") + (sig.count > 1 ? "s" : "") : "no accidentals"} — click for ${clef === "bass" ? "treble" : "bass"} clef`;
   wrap.onclick = onClick;
-  const NS = "http://www.w3.org/2000/svg";
   const gap = 6, top = 7, w = 30 + Math.max(sig.count, 1) * 10, h = top * 2 + gap * 4;
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("width", w);
-  svg.setAttribute("height", h);
-  for (let i = 0; i < 5; i++) {
-    const l = document.createElementNS(NS, "line");
-    l.setAttribute("x1", 0); l.setAttribute("x2", w);
-    l.setAttribute("y1", top + i * gap); l.setAttribute("y2", top + i * gap);
-    svg.append(l);
-  }
-  const c = document.createElementNS(NS, "text");
-  c.setAttribute("class", "cp-clef");
-  c.setAttribute("x", 1); c.setAttribute("y", h - 1);
+  const svg = createSvg("svg", { attr: { width: w, height: h } });
+  for (let i = 0; i < 5; i++) svg.createSvg("line", { attr: { x1: 0, x2: w, y1: top + i * gap, y2: top + i * gap } });
+  const c = svg.createSvg("text", { cls: "cp-clef", attr: { x: 1, y: h - 1 } });
   c.textContent = clef === "bass" ? "bass" : "treble";
-  svg.append(c);
   const shift = clef === "bass" ? -2 : 0;
   const pos = sig.type === "#" ? SHARP_POS : FLAT_POS;
   for (let i = 0; i < sig.count; i++) {
-    const t = document.createElementNS(NS, "text");
     const y = top + gap * 4 - (pos[i] + shift) * (gap / 2);
-    t.setAttribute("x", 26 + i * 10);
-    t.setAttribute("y", y + (sig.type === "#" ? 6 : 4));
+    const t = svg.createSvg("text", { attr: { x: 26 + i * 10, y: y + (sig.type === "#" ? 6 : 4) } });
     t.textContent = sig.type === "#" ? "♯" : "♭";
-    svg.append(t);
   }
   wrap.append(svg);
   wrap.createSpan({ cls: "cp-sig-text", text: sig.count ? (sig.type === "#" ? "♯" : "♭").repeat(sig.count) : "no ♯/♭" });

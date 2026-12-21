@@ -1,5 +1,6 @@
 // Engine download inside an isolated Obsidian: export without the engine asks to download it,
-// a wrong file is rejected, the right one is installed and used, and the settings can remove it.
+// a wrong file is rejected, the right one is installed and used, and the settings tab (declarative
+// on Obsidian 1.13+, display() before) can remove and download it.
 // The "GitHub release" is a local HTTP server serving dist/ (npm run build:wasm first).
 // Run: OBSIDIAN_HARNESS_TMP=<dir> node test/engine-download.mjs
 import assert from "node:assert/strict";
@@ -74,15 +75,43 @@ try {
   await exportSong();
   await ob.waitFor(() => existsSync(join(vault, "pdf", "amazing-grace.pdf")), "second export", 60000);
   assert.equal(requests.length, n, "no second download");
-  // the settings tab, rendered on its own (the settings window doesn't open in the harness)
+  console.log("✓ no second download");
+
+  // 5. the settings tab as Obsidian shows it: from getSettingDefinitions() on 1.13+ (display() is
+  // then not called), from display() before. The "Built-in engine" row offers "Remove".
   const TAB = `app.setting.pluginTabs.find((t) => t.id === "chordpro-songs")`;
-  const engineRow = () => ob.js(`(() => { const t = ${TAB}; return [...t.containerEl.querySelectorAll(".setting-item")].find((e) => e.textContent.includes("Built-in engine"))?.textContent ?? ""; })()`);
-  await ob.js(`${TAB}.display(); true`);
+  const ROWS = ["Open songs in", "Folder for new songs", "Columns", "Chord tones", "German note names", "Reading view text size",
+    "Editing text size", "Reading view transpositions", "PDF export", "Built-in engine", "Engine", "ChordPro command", "ChordPro config",
+    "PDF folder", "Open PDF after export"];
+  const rowNames = () => ob.js(`[...${TAB}.containerEl.querySelectorAll(".setting-item")].map((e) => e.querySelector(".setting-item-name")?.textContent ?? "")`);
+  const heading = () => ob.js(`[...${TAB}.containerEl.querySelectorAll(".setting-item-heading")].map((e) => e.textContent).join("|")`);
+  const ENGINE_ROW = `[...${TAB}.containerEl.querySelectorAll(".setting-item")].find((e) => e.querySelector(".setting-item-name")?.textContent === "Built-in engine")`;
+  const engineRow = () => ob.js(`${ENGINE_ROW}?.textContent ?? ""`);
+  const declarative = await ob.js(`Array.isArray(${TAB}.settingItems)`); // Obsidian 1.13+
+  await ob.js(`(() => { const t = ${TAB}, d = t.display; window.cpDisplayCalls = 0; t.display = function () { window.cpDisplayCalls++; return d.apply(this, arguments); }; })()`);
+  await ob.js(`app.setting.open(); app.setting.openTabById("chordpro-songs"); true`);
   await ob.waitFor(async () => (await engineRow()).includes("is installed"), "settings show installed");
-  await ob.js(`[...${TAB}.containerEl.querySelectorAll(".setting-item")].find((e) => e.textContent.includes("Built-in engine")).querySelector("button").click()`);
+  assert.deepEqual(await rowNames(), ROWS, "all settings shown");
+  assert.equal(await heading(), "PDF export");
+  assert.equal(await ob.js(`window.cpDisplayCalls`), declarative ? 0 : 1, declarative ? "rendered from getSettingDefinitions()" : "rendered by display()");
+  await ob.js(`${ENGINE_ROW}.querySelector("button").click()`);
   await ob.waitFor(() => !existsSync(join(pdir, "zeroperl.wasm")) && !existsSync(join(pdir, "chordpro-lib.tar")), "removed");
   await ob.waitFor(async () => (await engineRow()).includes("Not installed"), "settings show not installed");
-  console.log("✓ no second download; settings remove the engine");
+  assert.equal(await ob.js(`${ENGINE_ROW}.querySelector("button").textContent`), "Download");
+  await ob.js(`${ENGINE_ROW}.querySelector("button").click()`);
+  await ob.waitFor(async () => (await engineRow()).includes("is installed"), "settings download the engine", 60000);
+  for (const [f, info] of Object.entries(engine.files)) assert.equal(statSync(join(pdir, f)).size, info.size, f);
+  console.log(`✓ settings tab (${declarative ? "declarative, Obsidian 1.13+" : "display()"}) removes and downloads the engine`);
+  await ob.js(`app.setting.close(); true`);
+
+  // 6. display(), what Obsidian before 1.13 calls: the same rows
+  if (declarative) {
+    await ob.js(`${TAB}.display(); true`);
+    await ob.waitFor(async () => (await engineRow()).includes("is installed"), "display(): engine row");
+    assert.deepEqual(await rowNames(), ROWS, "display(): all settings shown");
+    assert.equal(await heading(), "PDF export");
+    console.log("✓ display() fallback shows the same settings");
+  }
   assert.deepEqual(ob.errors.filter((e) => /chordpro|cp-/i.test(e.text ?? "")), []);
   console.log("all engine download tests passed");
 } catch (e) {

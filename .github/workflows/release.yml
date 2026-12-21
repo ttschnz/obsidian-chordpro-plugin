@@ -25,6 +25,8 @@ jobs:
               run: |
                   npm ci
                   npm run build
+                  npm run lint
+                  npm run typecheck
                   npm test
 
             - name: Check versions

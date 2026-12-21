@@ -4,7 +4,9 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 
 ## Tooling
 
-- Plain JavaScript (ES modules) in `src/`, bundled by esbuild (`esbuild.config.mjs`) into `dist/main.js`. There is no TypeScript; `tsconfig.json` exists only for ESLint's type-aware rules.
+- TypeScript (ES modules) in `src/`, bundled by esbuild (`esbuild.config.mjs`) into `dist/main.js`. `tsconfig.json` is `strict`; esbuild only strips types, so `npm run typecheck` is what checks them.
+- No `any`: type data from outside (saved settings, worker messages, JSON) as `unknown` and narrow it (`src/settings.ts`, `src/pdf-protocol.ts`, `src/util.ts`). Use only erasable TypeScript syntax (no `enum`, `namespace` or parameter properties), and import `.ts` files with their extension: the unit tests run the sources directly with Node's type stripping.
+- Node 22.18 or newer.
 - Use npm:
 
   | Command | What it does |
@@ -13,6 +15,7 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
   | `npm run dev -- --vault <test vault>` | Rebuild on change and install into that vault |
   | `npm run build` | Production build |
   | `npm run lint` | ESLint with `eslint-plugin-obsidianmd` |
+  | `npm run typecheck` | `tsc --noEmit` |
   | `npm test` | Unit tests |
 
 - `obsidian`, `electron`, `@codemirror/*` and `@lezer/*` are external: Obsidian provides them at runtime.
@@ -22,25 +25,27 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 
 | Path | Purpose |
 |---|---|
-| `src/main.js` | Lifecycle, commands, file menu, settings tab |
-| `src/view.js` | `ChordProView` (a `TextFileView`): reading view, chord editing, source mode, toolbar, columns, paging, fullscreen |
-| `src/render.js` | Renders a parsed song into the DOM |
-| `src/chordpro.js` | Parser and serializer, chord edit operations, plain-text import. **The round trip must be lossless**: `serialize(parse(text)) === text` |
-| `src/theory.js` | Chord tones, keys, key signatures, transposition |
-| `src/source-editor.js` | CodeMirror 6 source editor |
-| `src/modals.js` | New song, find song, confirm dialog |
-| `src/pdf.js` | PDF export: chooses the engine (native `chordpro` or built-in) and asks before downloading |
-| `src/pdf-wasm*.js`, `src/pdf-worker.js` | Built-in engine: ChordPro in zeroperl (WebAssembly) in a Web Worker |
+| `src/main.ts` | Lifecycle, commands, file menu, settings tab (declarative `getSettingDefinitions()` on Obsidian 1.13+, `display()` on older versions) |
+| `src/settings.ts` | Settings type, defaults, and validation of saved data |
+| `src/view.ts` | `ChordProView` (a `TextFileView`): reading view, chord editing, source mode, toolbar, columns, paging, fullscreen |
+| `src/render.ts` | Renders a parsed song into the DOM |
+| `src/chordpro.ts` | Parser and serializer, chord edit operations, plain-text import. **The round trip must be lossless**: `serialize(parse(text)) === text` |
+| `src/theory.ts` | Chord tones, keys, key signatures, transposition |
+| `src/source-editor.ts` | CodeMirror 6 source editor |
+| `src/modals.ts` | New song, find song, confirm dialog |
+| `src/pdf.ts` | PDF export: chooses the engine (native `chordpro` or built-in) and asks before downloading |
+| `src/pdf-wasm*.ts`, `src/pdf-worker.ts`, `src/pdf-protocol.ts` | Built-in engine: ChordPro in zeroperl (WebAssembly) in a Web Worker; `pdf-protocol.ts` types and checks the worker messages |
+| `src/util.ts`, `src/env.d.ts` | Small helpers; ambient types (the worker bundle module, `window.require`) |
 | `wasm/` | Builds and publishes the engine; see `wasm/README.md`. `wasm/engine.json` is generated and committed |
 | `test/` | Unit tests, isolated-Obsidian end-to-end tests (`harness.mjs`), fixtures |
 
 ## Rules
 
 - **Mobile:**
-  - No top-level Node or Electron imports. Use `window.require("child_process")` lazily, only on desktop (`Platform.isDesktopApp`), as `src/pdf.js` does.
+  - No top-level Node or Electron imports. Use `window.require("child_process")` lazily, only on desktop (`Platform.isDesktopApp`), as `src/pdf.ts` does.
   - File access goes through the vault adapter.
 - **Network:**
-  - The only network access is the engine download in `src/pdf-wasm.js`. It happens only after the user confirms, and it is disclosed in the README under "Network use".
+  - The only network access is the engine download in `src/pdf-wasm.ts`. It happens only after the user confirms, and it is disclosed in the README under "Network use".
   - Don't add other network calls or telemetry.
 - **Reading view never writes the file.** Display-only state, such as the reading-view transposition, lives in the plugin settings.
 - **Cleanup:** register DOM events, timers and observers with `register*`/`registerDomEvent` so unloading is clean. Use `window.setTimeout` and similar (popout windows).

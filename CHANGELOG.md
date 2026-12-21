@@ -6,6 +6,9 @@ The release workflow uses the section of the released version as the GitHub rele
 
 - Styles: no `!important` and no `text-decoration` (review lint); the dotted link and the
   unknown-chord marker are drawn with borders instead.
+- Settings: on Obsidian 1.13 and newer the settings tab is declared with `getSettingDefinitions()`, so
+  its settings show up in the settings search. Older versions get the same tab as before.
+- Development: the sources are strict TypeScript (`npm run typecheck`); development needs Node 22.18 or newer.
 
 ## 0.1.0
 

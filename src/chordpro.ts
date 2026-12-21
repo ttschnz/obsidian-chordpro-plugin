@@ -1,27 +1,79 @@
 // Pure ChordPro helpers: parse / serialize / import. No DOM access, so this
-// module can be tested with node (see obsidian-plugin/test/unit.mjs).
+// module can be tested with node (see test/unit.mjs).
+
+// ------------------------------------------------------------------ types
+
+/** A chord placed in a lyric line, before the character at `pos`. */
+export interface Chord {
+  pos: number;
+  name: string;
+}
+
+/** A text line with inline chords; `chords` are sorted by `pos` (stable). */
+export interface LyricLine {
+  type: "lyric";
+  text: string;
+  chords: Chord[];
+}
+
+/** `{name: value}`; `name` is normalized (lower case, aliases expanded). */
+export interface DirectiveLine {
+  type: "directive";
+  raw: string;
+  name: string;
+  value: string | null;
+}
+
+/** `# ...` */
+export interface CommentLine {
+  type: "comment";
+  raw: string;
+}
+
+export interface BlankLine {
+  type: "blank";
+  raw: string;
+}
+
+/** A line inside a tab/grid/... block, kept verbatim. */
+export interface RawLine {
+  type: "raw";
+  raw: string;
+}
+
+export type Line = LyricLine | DirectiveLine | CommentLine | BlankLine | RawLine;
+
+/** A parsed song. `serialize(parse(text)) === text` for every text. */
+export interface SongDoc {
+  lines: Line[];
+  trailingNewline: boolean;
+}
+
+/** Options of importText(). */
+export interface ImportOptions {
+  title?: string;
+  /** "/" is a line break, "//" a new paragraph */
+  splitSlashes?: boolean;
+  /** convert German chord names (h, B, fis, ...) to English */
+  german?: boolean;
+  /** wrap paragraphs in sections (default true) */
+  sections?: boolean;
+}
+
+type Section = { kind: "verse" | "chorus" | "bridge" } | { kind: "part"; label: string };
 
 // ---------------------------------------------------------------- parsing
 
 const DIRECTIVE_RE = /^\{\s*([^:}\s]+)\s*(?::\s*([\s\S]*?))?\s*\}$/;
 const RAW_BLOCKS = new Set(["tab", "grid", "abc", "ly", "svg", "textblock"]);
 
-/**
- * Parse ChordPro source into a document:
- * { lines: Line[], trailingNewline: bool }
- * Line is one of
- *   {type: "directive", raw, name, value}
- *   {type: "comment", raw}            (# ...)
- *   {type: "blank", raw}
- *   {type: "raw", raw}                (inside tab/grid blocks, kept verbatim)
- *   {type: "lyric", text, chords: [{pos, name}]}   chords sorted by pos (stable)
- */
-export function parse(src) {
+/** Parse ChordPro source into a document (see the Line types above). */
+export function parse(src: string): SongDoc {
   const trailingNewline = /\r?\n$/.test(src);
   const body = trailingNewline ? src.replace(/\r?\n$/, "") : src;
   const rawLines = src === "" ? [] : body.split(/\r?\n/);
-  const lines = [];
-  let rawBlock = null;
+  const lines: Line[] = [];
+  let rawBlock: string | null = null;
   for (const raw of rawLines) {
     const t = raw.trim();
     if (rawBlock) {
@@ -49,21 +101,21 @@ export function parse(src) {
   return { lines, trailingNewline };
 }
 
-const DIRECTIVE_ALIASES = {
+const DIRECTIVE_ALIASES: Partial<Record<string, string>> = {
   t: "title", st: "subtitle", c: "comment", ci: "comment_italic", cb: "comment_box",
   soc: "start_of_chorus", eoc: "end_of_chorus", sov: "start_of_verse", eov: "end_of_verse",
   sob: "start_of_bridge", eob: "end_of_bridge", sot: "start_of_tab", eot: "end_of_tab",
   sog: "start_of_grid", eog: "end_of_grid",
 };
 
-export function normalizeDirective(name) {
+export function normalizeDirective(name: string): string {
   const n = name.toLowerCase();
   return DIRECTIVE_ALIASES[n] ?? n;
 }
 
-export function parseLyric(raw) {
+export function parseLyric(raw: string): LyricLine {
   let text = "";
-  const chords = [];
+  const chords: Chord[] = [];
   let i = 0;
   while (i < raw.length) {
     const ch = raw[i];
@@ -83,7 +135,7 @@ export function parseLyric(raw) {
 
 // ---------------------------------------------------------- serializing
 
-export function serializeLine(line) {
+export function serializeLine(line: Line): string {
   if (line.type !== "lyric") return line.raw;
   const { text, chords } = line;
   let out = "";
@@ -99,20 +151,20 @@ export function serializeLine(line) {
   return out;
 }
 
-export function serialize(doc) {
+export function serialize(doc: SongDoc): string {
   const s = doc.lines.map(serializeLine).join("\n");
   return doc.trailingNewline ? s + "\n" : s;
 }
 
 /** Stable sort by position (keeps order of chords sharing a position). */
-export function sortedChords(chords) {
-  return chords.map((c, i) => [c, i]).sort((a, b) => a[0].pos - b[0].pos || a[1] - b[1]).map((x) => x[0]);
+export function sortedChords(chords: Chord[]): Chord[] {
+  return chords.map((c, i) => [c, i] as const).sort((a, b) => a[0].pos - b[0].pos || a[1] - b[1]).map((x) => x[0]);
 }
 
 // ------------------------------------------------------- chord editing
 
 /** Insert a chord into a lyric line; returns its index in line.chords. */
-export function insertChord(line, pos, name) {
+export function insertChord(line: LyricLine, pos: number, name: string): number {
   pos = clamp(pos, 0, line.text.length);
   let idx = line.chords.length;
   for (let i = 0; i < line.chords.length; i++) {
@@ -122,18 +174,18 @@ export function insertChord(line, pos, name) {
   return idx;
 }
 
-export function removeChord(line, idx) {
+export function removeChord(line: LyricLine, idx: number): Chord {
   return line.chords.splice(idx, 1)[0];
 }
 
 /** Move chord idx of `from` to `pos` in `to` (may be the same line). Returns new index. */
-export function moveChord(from, idx, to, pos) {
+export function moveChord(from: LyricLine, idx: number, to: LyricLine, pos: number): number {
   const c = removeChord(from, idx);
   return insertChord(to, pos, c.name);
 }
 
 /** Start of the next / previous word relative to pos. */
-export function wordJump(text, pos, dir) {
+export function wordJump(text: string, pos: number, dir: number): number {
   if (dir > 0) {
     let i = pos;
     while (i < text.length && !/\s/.test(text[i])) i++;
@@ -150,7 +202,7 @@ export function wordJump(text, pos, dir) {
   return Math.max(0, i);
 }
 
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function clamp(v: number, lo: number, hi: number): number { return Math.max(lo, Math.min(hi, v)); }
 
 // ------------------------------------------------------- chord names
 
@@ -159,7 +211,7 @@ const SUFFIX = "(?:m(?!aj)|min|-)?(?:maj|M|dim|aug|sus|add|\\+|°|ø)?[0-9]*(?:(
 const CHORD_RE = new RegExp(`^\\(?(?:${ROOT})${SUFFIX}(?:\\/${ROOT})?\\)?$`, "i");
 
 /** True if the token looks like a chord name (English or German notation). */
-export function isChordName(tok) {
+export function isChordName(tok: string): boolean {
   if (!tok) return false;
   if (tok.startsWith("*")) return true; // ChordPro annotation
   return CHORD_RE.test(tok);
@@ -168,7 +220,7 @@ export function isChordName(tok) {
 const FILLER_RE = /^(\|+|:?\|\|?:?|-+|\.+|%|\(?x\d+\)?|\d+x|\/)$/i;
 
 /** True if a text line consists only of chord names (chords-over-lyrics format). */
-export function isChordLine(line) {
+export function isChordLine(line: string): boolean {
   const toks = line.trim().split(/\s+/).filter(Boolean);
   if (!toks.length) return false;
   let chords = 0;
@@ -183,19 +235,20 @@ export function isChordLine(line) {
  * Convert a German/Swiss chord name to English:
  * h→Bm, H→B, B→Bb, fis→F#m, Cis→C#, Es→Eb, As→Ab, e/cis→Em/C#.
  */
-export function germanToEnglish(name) {
+export function germanToEnglish(name: string): string {
   return name.split("/").map((p, i) => convertGermanPart(p, i > 0)).join("/");
 }
 
-function convertGermanPart(p, isBass) {
+function convertGermanPart(p: string, isBass: boolean): string {
   const m = p.match(/^(\(?)([A-Ha-h])(is|es|s)?(.*)$/);
   if (!m) return p;
-  let [, paren, letter, acc, rest] = m;
+  const paren = m[1], letter = m[2];
+  let acc: string | undefined = m[3], rest = m[4];
   if (acc === "s" && rest.startsWith("us")) { rest = "s" + rest; acc = undefined; } // Asus4
   if (acc === "es" && letter.toUpperCase() === "E") { /* "Ees" not a thing; keep */ }
   const minor = !isBass && letter === letter.toLowerCase();
-  let L = letter.toUpperCase();
-  let note;
+  const L = letter.toUpperCase();
+  let note: string;
   if (L === "H") note = acc === "is" ? "B#" : acc ? "Bb" : "B";
   else if (L === "B") note = acc === "is" ? "B" : "Bb";
   else note = L + (acc === "is" ? "#" : acc ? "b" : "");
@@ -207,19 +260,19 @@ function convertGermanPart(p, isBass) {
 
 const SECTION_HEAD_RE = /^\s*[[(]?\s*(verse|vers|strophe|chorus|refrain|ref\.?|bridge|pre-?chorus|intro|outro|interlude|zwischenspiel|instrumental|tag|ending|schluss)\s*(\d*)\s*[\])]?\s*:?\s*$/i;
 
-function sectionFor(word) {
+function sectionFor(word: string): Section {
   const w = word.toLowerCase().replace(/\.$/, "");
   if (["verse", "vers", "strophe"].includes(w)) return { kind: "verse" };
   if (["chorus", "refrain", "ref"].includes(w)) return { kind: "chorus" };
   if (w === "bridge") return { kind: "bridge" };
-  const names = { intro: "Intro", outro: "Outro", interlude: "Interlude", zwischenspiel: "Zwischenspiel",
+  const names: Partial<Record<string, string>> = { intro: "Intro", outro: "Outro", interlude: "Interlude", zwischenspiel: "Zwischenspiel",
     instrumental: "Instrumental", tag: "Tag", ending: "Ending", schluss: "Schluss",
     prechorus: "Pre-Chorus", "pre-chorus": "Pre-Chorus" };
   return { kind: "part", label: names[w] ?? word };
 }
 
 /** Replace "//" by a blank line and "/" by a line break, outside [chords]. */
-export function splitSlashes(text) {
+export function splitSlashes(text: string): string {
   return text.split(/(\[[^\]\n]*\])/).map((part, i) => {
     if (i % 2 === 1) return part;
     return part.replace(/\s*\/\/\s*/g, "\n\n").replace(/\s*\/\s*/g, "\n");
@@ -227,8 +280,8 @@ export function splitSlashes(text) {
 }
 
 /** Merge "chords above lyrics" lines into inline ChordPro chords. */
-export function mergeChordLines(lines, convert = (n) => n) {
-  const out = [];
+export function mergeChordLines(lines: string[], convert: (name: string) => string = (n) => n): string[] {
+  const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (!isChordLine(l)) { out.push(l); continue; }
@@ -237,7 +290,7 @@ export function mergeChordLines(lines, convert = (n) => n) {
     const next = lines[i + 1];
     if (next !== undefined && next.trim() !== "" && !isChordLine(next) && !/^\s*[{#]/.test(next)
         && !SECTION_HEAD_RE.test(next)) {
-      const line = { type: "lyric", text: next.replace(/\s+$/, ""), chords: [] };
+      const line: LyricLine = { type: "lyric", text: next.replace(/\s+$/, ""), chords: [] };
       for (const t of toks) insertChord(line, t.col, t.name);
       out.push(serializeLine(line));
       i++;
@@ -250,30 +303,30 @@ export function mergeChordLines(lines, convert = (n) => n) {
 
 /**
  * Turn pasted text into a ChordPro song.
- * opts: {title, splitSlashes, german, sections}
  *  - text that already contains {directives} is kept as is (title added if missing)
  *  - chords-over-lyrics lines are merged into inline chords
  *  - paragraphs (blank-line separated) become verse sections, headings like
  *    "Chorus:" / "Refrain" / "[Bridge]" pick the section type
  */
-export function importText(text, opts = {}) {
-  const convert = opts.german ? germanToEnglish : (n) => n;
+export function importText(text: string, opts: ImportOptions = {}): string {
+  const convert = opts.german ? germanToEnglish : (n: string) => n;
   text = text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ");
   const title = (opts.title || "").trim();
   if (/^\s*\{[^}]*\}\s*$/m.test(text)) {
     let src = text.trim() + "\n";
-    if (opts.german) src = src.replace(/\[([^\]*][^\]]*)\]/g, (_, n) => `[${convert(n)}]`);
+    if (opts.german) src = src.replace(/\[([^\]*][^\]]*)\]/g, (_: string, n: string) => `[${convert(n)}]`);
     if (title && !/^\s*\{\s*(title|t)\s*:/m.test(src)) src = `{title: ${title}}\n` + src;
     return src;
   }
   if (opts.splitSlashes) text = splitSlashes(text);
   let lines = text.split("\n").map((l) => l.replace(/\s+$/, ""));
   lines = mergeChordLines(lines, convert);
-  if (opts.german) lines = lines.map((l) => l.replace(/\[([^\]*][^\]]*)\]/g, (m, n) => (isChordName(n) ? `[${convert(n)}]` : m)));
+  if (opts.german) lines = lines.map((l) => l.replace(/\[([^\]*][^\]]*)\]/g, (m: string, n: string) => (isChordName(n) ? `[${convert(n)}]` : m)));
 
   // group into paragraphs
-  const blocks = [];
-  let cur = null;
+  interface Block { sec: Section | null; lines: string[] }
+  const blocks: Block[] = [];
+  let cur: Block | null = null;
   for (const l of lines) {
     const head = l.match(SECTION_HEAD_RE);
     if (head) { cur = { sec: sectionFor(head[1]), lines: [] }; blocks.push(cur); continue; }
@@ -282,13 +335,13 @@ export function importText(text, opts = {}) {
     cur.lines.push(l.trim() === "" ? "" : l.replace(/^\s+/, (s) => (/\[/.test(l) ? s : "")));
   }
 
-  const out = [];
+  const out: string[] = [];
   if (title) out.push(`{title: ${title}}`);
   const useSections = opts.sections !== false;
   let first = true;
   for (const b of blocks) {
     if (!b.lines.length && !b.sec) continue;
-    const sec = b.sec ?? { kind: "verse" };
+    const sec: Section = b.sec ?? { kind: "verse" };
     if (!first) out.push("");
     first = false;
     if (!useSections) { out.push(...b.lines); continue; }
@@ -303,19 +356,19 @@ export function importText(text, opts = {}) {
 // --------------------------------------------------------------- misc
 
 /** Chord names used in a document, most frequent first. */
-export function chordPalette(doc) {
-  const counts = new Map();
+export function chordPalette(doc: SongDoc): string[] {
+  const counts = new Map<string, number>();
   for (const l of doc.lines) if (l.type === "lyric") for (const c of l.chords) counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]);
 }
 
-export function titleOf(doc) {
-  const t = doc.lines.find((l) => l.type === "directive" && l.name === "title");
+export function titleOf(doc: SongDoc): string {
+  const t = doc.lines.find((l): l is DirectiveLine => l.type === "directive" && l.name === "title");
   return t ? (t.value ?? "").trim() : "";
 }
 
 /** Filesystem-friendly file name from a title. */
-export function fileNameFor(title, number) {
+export function fileNameFor(title: string, number?: number | null): string {
   const clean = title.replace(/[/\\:*?"<>|,;!]/g, "").replace(/\s+/g, " ").trim() || "Neues Lied";
   return (number != null ? String(number).padStart(2, "0") + "_" : "") + clean + ".cho";
 }

@@ -1,6 +1,7 @@
 // Source mode: a CodeMirror 6 editor (provided by Obsidian at runtime) with
 // ChordPro highlighting for [chords], {directives} and # comments.
 import { EditorView, Decoration, MatchDecorator, ViewPlugin, keymap, drawSelection, highlightActiveLine } from "@codemirror/view";
+import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { history, historyKeymap, defaultKeymap, indentWithTab } from "@codemirror/commands";
 
@@ -14,15 +15,21 @@ const matcher = new MatchDecorator({
 });
 
 const highlighter = ViewPlugin.fromClass(class {
-  constructor(view) { this.decorations = matcher.createDeco(view); }
-  update(u) { this.decorations = matcher.updateDeco(u, this.decorations); }
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = matcher.createDeco(view); }
+  update(u: ViewUpdate) { this.decorations = matcher.updateDeco(u, this.decorations); }
 }, { decorations: (v) => v.decorations });
 
-/**
- * Create the editor. Returns {view, getText(), setText(text), focus(), destroy()}.
- * onChange(text) is called after every document change.
- */
-export function createSourceEditor(parent, text, onChange) {
+export interface SourceEditor {
+  view: EditorView;
+  getText(): string;
+  setText(text: string): void;
+  focus(): void;
+  destroy(): void;
+}
+
+/** Create the editor. onChange(text) is called after every document change. */
+export function createSourceEditor(parent: HTMLElement, text: string, onChange: (text: string) => void): SourceEditor {
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -42,7 +49,7 @@ export function createSourceEditor(parent, text, onChange) {
   return {
     view,
     getText: () => view.state.doc.toString(),
-    setText(t) {
+    setText(t: string) {
       if (t === view.state.doc.toString()) return;
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: t } });
     },

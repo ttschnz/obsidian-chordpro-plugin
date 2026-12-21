@@ -1,21 +1,35 @@
 import { Modal, Setting, FuzzySuggestModal, TFolder, normalizePath, Notice } from "obsidian";
-import * as cp from "./chordpro.js";
-import { EXTENSIONS } from "./view.js";
+import type { App, TFile, TextComponent } from "obsidian";
+import * as cp from "./chordpro.ts";
+import { EXTENSIONS } from "./view.ts";
+import { errorMessage } from "./util.ts";
+import type ChordProPlugin from "./main.ts";
+
+type ImportFlag = "sections" | "splitSlashes" | "german";
 
 /** "New song": paste or type lyrics (plain, chords-over-lyrics or ChordPro). */
 export class NewSongModal extends Modal {
-  constructor(app, plugin, folder) {
+  plugin: ChordProPlugin;
+  folder: string;
+  title = "";
+  text = "";
+  file = "";
+  fileTouched = false;
+  opts: Record<ImportFlag, boolean>;
+  titleInput: TextComponent | null = null;
+  fileInput: TextComponent | null = null;
+  textArea: HTMLTextAreaElement | null = null;
+  preview: HTMLElement | null = null;
+  errorEl: HTMLElement | null = null;
+
+  constructor(app: App, plugin: ChordProPlugin, folder?: string) {
     super(app);
     this.plugin = plugin;
     this.folder = folder ?? plugin.defaultFolder();
-    this.title = "";
-    this.text = "";
-    this.file = "";
-    this.fileTouched = false;
     this.opts = { sections: true, splitSlashes: false, german: false };
   }
 
-  onOpen() {
+  override onOpen(): void {
     const { contentEl } = this;
     this.modalEl.addClass("cp-new-modal");
     this.titleEl.setText("New song");
@@ -36,9 +50,10 @@ export class NewSongModal extends Modal {
       t.onChange((v) => { this.file = v; this.fileTouched = true; });
     });
     contentEl.createDiv({ cls: "cp-new-hint", text: "Text: plain lyrics, chords written above the lyrics, or ChordPro." });
-    this.textArea = contentEl.createEl("textarea", { cls: "cp-new-text", attr: { spellcheck: "false", placeholder: "Paste or type the song here…" } });
-    this.textArea.addEventListener("input", () => { this.text = this.textArea.value; this.update(); });
-    const opt = (name, desc, key) => new Setting(contentEl).setName(name).setDesc(desc)
+    const textArea = contentEl.createEl("textarea", { cls: "cp-new-text", attr: { spellcheck: "false", placeholder: "Paste or type the song here…" } });
+    this.textArea = textArea;
+    textArea.addEventListener("input", () => { this.text = textArea.value; this.update(); });
+    const opt = (name: string, desc: string, key: ImportFlag) => new Setting(contentEl).setName(name).setDesc(desc)
       .addToggle((t) => t.setValue(this.opts[key]).onChange((v) => { this.opts[key] = v; this.update(); }));
     opt("Paragraphs become verses", "Headings like “Chorus:”, “Refrain”, “[Bridge]” start that section.", "sections");
     opt("Song-sheet slashes", "“/” is a line break, “//” starts a new section.", "splitSlashes");
@@ -49,15 +64,15 @@ export class NewSongModal extends Modal {
     this.errorEl = contentEl.createDiv({ cls: "cp-error" });
     new Setting(contentEl)
       .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
-      .addButton((b) => b.setButtonText("Create").setCta().onClick(() => this.create()));
+      .addButton((b) => b.setButtonText("Create").setCta().onClick(() => { void this.create(); }));
     this.update();
   }
 
-  content() {
+  content(): string {
     return cp.importText(this.text, { title: this.title, ...this.opts });
   }
 
-  update() {
+  update(): void {
     if (!this.fileTouched && this.fileInput) {
       this.file = cp.fileNameFor(this.title, this.plugin.nextNumber(this.folder));
       this.fileInput.setValue(this.file);
@@ -65,13 +80,13 @@ export class NewSongModal extends Modal {
     if (this.preview) this.preview.setText(this.content());
   }
 
-  async create() {
+  async create(): Promise<void> {
     let name = this.file.trim();
-    if (!name || /[\\/]/.test(name)) { this.errorEl.setText("Enter a file name (without folders)."); return; }
+    if (!name || /[\\/]/.test(name)) { this.errorEl?.setText("Enter a file name (without folders)."); return; }
     if (!EXTENSIONS.some((x) => name.endsWith("." + x))) name += ".cho";
     const folder = normalizePath(this.folder || "/");
     const path = normalizePath(folder === "/" ? name : `${folder}/${name}`);
-    if (this.app.vault.getAbstractFileByPath(path)) { this.errorEl.setText("A file with this name already exists."); return; }
+    if (this.app.vault.getAbstractFileByPath(path)) { this.errorEl?.setText("A file with this name already exists."); return; }
     try {
       if (folder !== "/" && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
       const file = await this.app.vault.create(path, this.content());
@@ -79,27 +94,35 @@ export class NewSongModal extends Modal {
       await this.app.workspace.getLeaf(false).openFile(file, { state: { mode: "edit" } });
       new Notice(`Created ${path}`);
     } catch (e) {
-      this.errorEl.setText(String(e?.message ?? e));
+      this.errorEl?.setText(errorMessage(e));
     }
   }
 
-  onClose() { this.contentEl.empty(); }
+  override onClose(): void { this.contentEl.empty(); }
 }
 
 /** Quick switcher over all songs, matching titles and file names. */
-export class FindSongModal extends FuzzySuggestModal {
-  constructor(app, plugin) {
+export class FindSongModal extends FuzzySuggestModal<TFile> {
+  plugin: ChordProPlugin;
+  constructor(app: App, plugin: ChordProPlugin) {
     super(app);
     this.plugin = plugin;
     this.setPlaceholder("Find a song by title or file name…");
   }
-  getItems() { return this.plugin.songFiles(); }
-  getItemText(f) { return `${this.plugin.titles.get(f.path) ?? f.basename}  ·  ${f.path}`; }
-  onChooseItem(f) { this.app.workspace.getLeaf(false).openFile(f); }
+  getItems(): TFile[] { return this.plugin.songFiles(); }
+  getItemText(f: TFile): string { return `${this.plugin.titles.get(f.path) ?? f.basename}  ·  ${f.path}`; }
+  onChooseItem(f: TFile): void { void this.app.workspace.getLeaf(false).openFile(f); }
+}
+
+export interface ConfirmOptions {
+  title: string;
+  text: string;
+  /** label of the confirming button */
+  cta?: string;
 }
 
 /** Ask a yes/no question. Resolves to true if the user chose the action. */
-export function confirmDialog(app, { title, text, cta = "OK" }) {
+export function confirmDialog(app: App, { title, text, cta = "OK" }: ConfirmOptions): Promise<boolean> {
   return new Promise((resolve) => {
     const m = new Modal(app);
     let answer = false;

@@ -4,43 +4,60 @@
 //   wasm    the same ChordPro 6 running in zeroperl (Perl compiled to WebAssembly) inside a Web
 //           Worker; works on desktop and mobile. Its files (zeroperl.wasm + chordpro-lib.tar, built
 //           by wasm/build-assets.mjs) are downloaded into the plugin folder on first use, after the
-//           user agrees (see src/pdf-wasm.js).
+//           user agrees (see src/pdf-wasm.ts).
 // Setting `pdfEngine`: "auto" (native on desktop if the chordpro executable works, else wasm),
 // "native" or "wasm".
 import { Platform, FileSystemAdapter, Notice, normalizePath, TFile, TFolder } from "obsidian";
-import { renderPdfWasm, missingWasmAssets, wasmEngineLoaded, downloadEngine, engineDownloadSize, ENGINE_INFO } from "./pdf-wasm.js";
-import { confirmDialog } from "./modals.js";
+import type { TAbstractFile } from "obsidian";
+import { renderPdfWasm, missingWasmAssets, wasmEngineLoaded, downloadEngine, engineDownloadSize, ENGINE_INFO } from "./pdf-wasm.ts";
+import { confirmDialog } from "./modals.ts";
+import { errorMessage } from "./util.ts";
+import type ChordProPlugin from "./main.ts";
+import type { PdfEngine } from "./settings.ts";
 
-export const PDF_SETTING_DEFAULTS = { pdfEngine: "auto" };
 /** Choices for a settings dropdown (value -> label). */
-export const PDF_ENGINES = {
+export const PDF_ENGINES: Record<PdfEngine, string> = {
   auto: "Automatic (installed chordpro on desktop, else built-in)",
   native: "Installed chordpro program (desktop only)",
   wasm: "Built-in engine (desktop and mobile)",
 };
 
-const nativeProbe = new Map(); // chordpro path -> Promise<boolean>
+/** The user declined to download the engine. */
+export class ExportCancelledError extends Error {
+  readonly cancelled = true;
+  constructor() { super("cancelled"); }
+}
+
+const nativeProbe = new Map<string, Promise<boolean>>(); // chordpro path -> works
 
 /** Gate for commands and menus: export always works, the built-in engine is downloaded on demand. */
-export function canExportPdf() {
+export function canExportPdf(): boolean {
   return true;
 }
 
-function nativeWorks(cmd) {
+/** Node's child_process, through Electron's require(): the desktop app only (mobile has no Node). */
+function childProcess(): typeof import("child_process") {
+  if (!Platform.isDesktopApp || !window.require) throw new Error("The native chordpro engine needs the desktop app.");
+  return window.require("child_process");
+}
+
+function nativeWorks(cmd: string): Promise<boolean> {
   if (!Platform.isDesktopApp) return Promise.resolve(false);
-  if (!nativeProbe.has(cmd)) {
-    nativeProbe.set(cmd, new Promise((resolve) => {
+  let probe = nativeProbe.get(cmd);
+  if (!probe) {
+    probe = new Promise<boolean>((resolve) => {
       try {
-        const { execFile } = window.require("child_process");
+        const { execFile } = childProcess();
         execFile(cmd, ["--version"], { timeout: 20000 }, (err, stdout) => resolve(!err && /chordpro/i.test(String(stdout))));
       } catch { resolve(false); }
-    }));
+    });
+    nativeProbe.set(cmd, probe);
   }
-  return nativeProbe.get(cmd);
+  return probe;
 }
 
 /** Decide which engine to use. Returns "native" | "wasm"; throws with an explanation if none works. */
-async function chooseEngine(plugin) {
+async function chooseEngine(plugin: ChordProPlugin): Promise<"native" | "wasm"> {
   const { settings } = plugin;
   const want = settings.pdfEngine || "auto";
   const cmd = settings.chordproPath || "chordpro";
@@ -60,20 +77,20 @@ async function chooseEngine(plugin) {
       (want === "auto" && Platform.isDesktopApp ? ` Alternatively, install ChordPro and set "ChordPro command" in the settings (no "${cmd}" found).` : ""),
     cta: "Download",
   });
-  if (!ok) { const e = new Error("cancelled"); e.cancelled = true; throw e; }
+  if (!ok) throw new ExportCancelledError();
   await installEngine(plugin);
   return "wasm";
 }
 
-const mb = (n) => `${Math.round(n / 1048576)} MB`;
+const mb = (n: number) => `${Math.round(n / 1048576)} MB`;
 
 /** Download the built-in engine, with a progress notice. */
-export async function installEngine(plugin) {
+export async function installEngine(plugin: ChordProPlugin): Promise<void> {
   const notice = new Notice(`Downloading the PDF engine (${mb(engineDownloadSize())})…`, 0);
   try {
     await downloadEngine(plugin, (i, n) => notice.setMessage(`Downloading the PDF engine (${mb(engineDownloadSize())}), file ${i + 1} of ${n}…`));
   } catch (e) {
-    throw new Error(`Could not download the PDF engine: ${e.message}`);
+    throw new Error(`Could not download the PDF engine: ${errorMessage(e)}`);
   } finally {
     notice.hide();
   }
@@ -81,20 +98,20 @@ export async function installEngine(plugin) {
 }
 
 /**
- * Render `files` (TFile[], in order) into one PDF at `<settings.pdfFolder>/<name>.pdf`
- * inside the vault and open it. Returns the created/updated TFile.
+ * Render `files` (in order) into one PDF at `<settings.pdfFolder>/<name>.pdf`
+ * inside the vault and open it. Returns the created/updated file.
  */
-export async function exportPdf(plugin, files, name) {
+export async function exportPdf(plugin: ChordProPlugin, files: TFile[], name: string): Promise<TFile | null> {
   const { app, settings } = plugin;
   const engine = await chooseEngine(plugin);
 
   const outFolder = normalizePath(settings.pdfFolder || "pdf");
   if (!(app.vault.getAbstractFileByPath(outFolder) instanceof TFolder)) await app.vault.createFolder(outFolder);
   const outRel = normalizePath(`${outFolder}/${name}.pdf`);
-  const cfg = settings.configPath && app.vault.getAbstractFileByPath(normalizePath(settings.configPath));
+  const cfg = settings.configPath ? app.vault.getAbstractFileByPath(normalizePath(settings.configPath)) : null;
 
   const notice = new Notice(engine === "wasm" && !wasmEngineLoaded() ? "Rendering PDF… (starting the ChordPro engine)" : "Rendering PDF…", 0);
-  let pdf;
+  let pdf: TFile | null;
   try {
     if (engine === "native") pdf = await exportNative(plugin, files, outRel, cfg);
     else {
@@ -114,16 +131,17 @@ export async function exportPdf(plugin, files, name) {
   return pdf;
 }
 
-async function exportNative(plugin, files, outRel, cfg) {
+async function exportNative(plugin: ChordProPlugin, files: TFile[], outRel: string, cfg: TAbstractFile | null): Promise<TFile | null> {
   const { app, settings } = plugin;
-  const { execFile } = window.require("child_process");
-  const path = window.require("path");
-  const base = app.vault.adapter.getBasePath();
-  const args = [];
-  if (cfg) args.push("--config", path.join(base, cfg.path));
-  args.push(...files.map((f) => path.join(base, f.path)), "-o", path.join(base, outRel));
+  const { execFile } = childProcess();
+  const adapter = app.vault.adapter;
+  if (!(adapter instanceof FileSystemAdapter)) throw new Error("The native chordpro engine needs a vault on disk.");
+  const base = adapter.getBasePath();
+  const args: string[] = [];
+  if (cfg) args.push("--config", adapter.getFullPath(cfg.path));
+  args.push(...files.map((f) => adapter.getFullPath(f.path)), "-o", adapter.getFullPath(outRel));
 
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     execFile(settings.chordproPath || "chordpro", args, { cwd: base, timeout: 120000 }, (err, stdout, stderr) => {
       if (err) reject(new Error((stderr || err.message).trim().split("\n").slice(-6).join("\n")));
       else resolve();
@@ -131,7 +149,8 @@ async function exportNative(plugin, files, outRel, cfg) {
   });
   // make sure Obsidian notices the new/changed file
   for (let i = 0; i < 20 && !app.vault.getAbstractFileByPath(outRel); i++) await sleep(100);
-  return app.vault.getAbstractFileByPath(outRel);
+  const out = app.vault.getAbstractFileByPath(outRel);
+  return out instanceof TFile ? out : null;
 }
 
-const sleep = (ms) => new Promise((r) => window.setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));

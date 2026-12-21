@@ -1,4 +1,4 @@
-// Bundles src/pdf-worker.js (+ engine + zeroperl-ts) into one self-contained classic-worker
+// Bundles src/pdf-worker.ts (+ engine + zeroperl-ts) into one self-contained classic-worker
 // script, returned as a string. Used by esbuild.config.mjs (embedded into main.js through the
 // virtual module "virtual:chordpro-pdf-worker") and by test/pdf-wasm.mjs.
 import esbuild from "esbuild";
@@ -7,7 +7,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const workerEntry = join(here, "..", "src", "pdf-worker.js");
+export const workerEntry = join(here, "..", "src", "pdf-worker.ts");
 
 // zeroperl-ts 1.0.10 decides "browser or not" with `typeof window && typeof document`. Inside a
 // Web Worker (and under Node) that is false, so it would try node:fs + import.meta.url to read

@@ -12,16 +12,16 @@ PDF export on mobile (and optionally on desktop) runs the real ChordPro 6 Perl c
 | `build-assets.mjs` | Builds the two engine files into `dist/` and writes `engine.json` |
 | `engine.json` | Release tag, sizes and SHA-256 of the engine files. Committed; the plugin embeds it to download and check the engine |
 | `publish-engine.mjs` | Uploads the engine files as the GitHub release named in `engine.json` (needs `gh`) |
-| `worker-build.mjs` | Bundles `src/pdf-worker.js` (engine + zeroperl-ts, with a small loader patch) into a worker script string. `esbuild.config.mjs` embeds it into `main.js` |
+| `worker-build.mjs` | Bundles `src/pdf-worker.ts` (engine + zeroperl-ts, with a small loader patch) into a worker script string. `esbuild.config.mjs` embeds it into `main.js` |
 | `shim/` | Pure-Perl stand-ins for XS modules zeroperl lacks: `Object/Pad.pm` (a source filter for the subset of Object::Pad that ChordPro, Text::Layout and SVGPDF use), `POSIX.pm`, `Storable.pm` (`dclone`) and `mro.pm` |
 | `licenses/` | License texts of everything in the engine; copied into `chordpro-lib.tar` |
 | `trace/features.cho` | A song that uses many directives. The build uses it to find which modules are needed |
 
 Runtime code:
-- `src/pdf.js` chooses the engine and asks before downloading;
-- `src/pdf-wasm.js` downloads, checks and loads the engine files and runs the worker;
-- `src/pdf-worker.js` is the worker;
-- `src/pdf-wasm-engine.js` holds the Perl VFS and the render driver.
+- `src/pdf.ts` chooses the engine and asks before downloading;
+- `src/pdf-wasm.ts` downloads, checks and loads the engine files and runs the worker;
+- `src/pdf-worker.ts` is the worker;
+- `src/pdf-wasm-engine.ts` holds the Perl VFS and the render driver.
 
 ## How the plugin gets the engine
 

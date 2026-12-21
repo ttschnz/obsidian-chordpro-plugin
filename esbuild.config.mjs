@@ -55,7 +55,7 @@ function install() {
 
 const context = await esbuild.context({
 	banner: { js: banner },
-	entryPoints: [join(here, "src", "main.js")],
+	entryPoints: [join(here, "src", "main.ts")],
 	bundle: true,
 	external: [
 		"obsidian",
