@@ -57,7 +57,11 @@ jobs:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: |
                   tag="${GITHUB_REF#refs/tags/}"
+                  # release notes: the "## <version>" section of CHANGELOG.md
+                  awk -v v="## $tag" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+                  test -s notes.md || { echo "CHANGELOG.md has no \"## $tag\" section"; exit 1; }
                   gh release create "$tag" \
                     --title="$tag" \
+                    --notes-file notes.md \
                     --draft \
                     dist/main.js dist/manifest.json dist/styles.css

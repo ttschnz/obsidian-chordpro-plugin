@@ -1,10 +1,13 @@
 /* ChordPro Songs — uses Obsidian theme variables so it follows light/dark themes. */
 
+/* the attribute selector outranks Obsidian's own .view-content padding and overflow */
+.workspace-leaf-content[data-type="chordpro-song"] > .view-content.cp-view {
+  padding: 0;
+  overflow: hidden;
+}
 .cp-view {
   display: flex;
   flex-direction: column;
-  padding: 0 !important;
-  overflow: hidden !important;
   outline: none;
   --cp-chord-color: var(--text-accent);
 }
@@ -26,7 +29,7 @@
 .cp-toolbar button:not(.clickable-icon) { padding: 2px 10px; height: auto; }
 .cp-toolbar button.cp-link {
   background: none; box-shadow: none; border: none; padding: 0;
-  color: var(--text-muted); text-decoration: underline dotted; cursor: pointer;
+  color: var(--text-muted); border-bottom: 1px dotted currentColor; border-radius: 0; cursor: pointer;
 }
 .cp-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 .cp-icon-btn:disabled { opacity: .35; }
@@ -128,10 +131,10 @@
   user-select: none; touch-action: none;
 }
 .cp-mode-edit .cp-chord:hover { background: var(--background-modifier-hover); }
-.cp-chord.is-selected { background: var(--interactive-accent) !important; color: var(--text-on-accent); }
+.cp-song .cp-chord.is-selected { background: var(--interactive-accent); color: var(--text-on-accent); }
 .cp-chord.is-selected .cp-tones, .cp-chord.is-selected .cp-bass { color: var(--text-on-accent); }
 .cp-chord.is-dragging { opacity: .25; }
-.cp-chord.cp-bad b { text-decoration: wavy underline var(--text-error); }
+.cp-chord.cp-bad b { border-bottom: 2px dotted var(--text-error); }
 .cp-mode-edit .cp-song { user-select: none; }
 .cp-ch { border-radius: 2px; }
 .cp-ch.cp-end { display: inline-block; min-width: 1.2em; }
@@ -176,19 +179,15 @@
 .cp-new-preview { max-height: 22vh; overflow: auto; font-size: var(--font-ui-smaller); background: var(--background-secondary); padding: 8px; border-radius: var(--radius-s); }
 .cp-error { color: var(--text-error); min-height: 1em; }
 
-/* print the reading view */
-@media print {
-  .cp-toolbar, .cp-pop, .cp-selbar { display: none !important; }
-  .cp-scroll { overflow: visible; }
-}
-
 /* ---------- fullscreen: the view covers the whole window (and the screen where allowed) */
 .cp-view.cp-fullscreen {
   position: fixed; inset: 0; z-index: var(--layer-modal);
   background: var(--background-primary);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
 }
-.cp-view.cp-fullscreen .cp-toolbar { display: none !important; }
+.workspace-leaf-content[data-type="chordpro-song"] > .view-content.cp-view.cp-fullscreen {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.cp-view.cp-fullscreen .cp-toolbar { display: none; }
 .cp-fsbar { display: none; }
 .cp-fullscreen .cp-fsbar {
   display: flex; align-items: center; gap: 2px;

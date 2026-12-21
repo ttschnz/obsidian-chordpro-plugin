@@ -1,0 +1,20 @@
+# Changelog
+
+The release workflow uses the section of the released version as the GitHub release notes.
+
+## Unreleased
+
+- Styles: no `!important` and no `text-decoration` (review lint); the dotted link and the
+  unknown-chord marker are drawn with borders instead.
+
+## 0.1.0
+
+First release.
+
+- `.cho`, `.chordpro`, `.chopro` and `.crd` files open in their own view and show up in the file explorer.
+- Three modes: **reading** (display only: play in another key, chord tones, German note names, never changes the file), **editing** (click to add, drag to move, rename, delete, transpose, undo/redo) and **source** (the ChordPro text).
+- Chord tones with the bass note marked, and the key signature of the song's key.
+- Multi-column layout that fills the screen, with swipe, tap and wheel paging that snaps to columns.
+- Fullscreen.
+- PDF export of a song or a whole folder as a songbook, with the installed `chordpro` program on desktop or a built-in WebAssembly engine on every device (downloaded on first use after asking, checked against SHA-256 hashes).
+- Works on desktop, tablet and phone.
