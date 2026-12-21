@@ -6,6 +6,7 @@ The release workflow uses the section of the released version as the GitHub rele
 
 - **Search song text** (ribbon button and command): finds songs by words of their lyrics, title or artist,
   ignoring chords, accents and syllable hyphens, and opens the song at the matching line.
+  It searches the songs folder (the setting, formerly "Folder for new songs") and its subfolders.
   Obsidian's search only looks inside Markdown files.
 - Comments before the first section (such as `{comment: Schweizerdeutsch: …}`) now read like the
   artist and copyright lines; comments inside the song keep their highlight.

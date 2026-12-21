@@ -101,8 +101,8 @@ try {
   // 5. the settings tab as Obsidian shows it: from getSettingDefinitions() on 1.13+ (display() is
   // then not called), from display() before. The "Built-in engine" row offers "Remove".
   const TAB = `app.setting.pluginTabs.find((t) => t.id === "chordpro-songs")`;
-  const ROWS = ["Open songs in", "Folder for new songs", "Columns", "Chord tones", "German note names", "Reading view text size",
-    "Editing text size", "Reading view transpositions", "PDF export", "Built-in engine", "ChordPro config",
+  const ROWS = ["Open songs in", "Songs folder", "Columns", "Chord tones", "German note names", "Reading view text size",
+    "Editing text size", "Reading view transpositions", "Song properties", "PDF export", "Built-in engine", "ChordPro config",
     "PDF folder", "Open PDF after export"];
   const rowNames = () => ob.js(`[...${TAB}.containerEl.querySelectorAll(".setting-item")].map((e) => e.querySelector(".setting-item-name")?.textContent ?? "")`);
   const heading = () => ob.js(`[...${TAB}.containerEl.querySelectorAll(".setting-item-heading")].map((e) => e.textContent).join("|")`);

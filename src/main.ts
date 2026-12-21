@@ -141,7 +141,7 @@ class ChordProSettingTab extends PluginSettingTab {
     return [{
       rows: [
         { name: "Open songs in", control: { type: "dropdown", key: "defaultMode", options: { view: "Reading view", edit: "Chord editing", source: "Source" } } },
-        { name: "Folder for new songs", desc: "Used when no song is open.", control: { type: "text", key: "songsFolder" } },
+        { name: "Songs folder", desc: "Search song text looks in this folder and its subfolders. New songs go here when no song is open. Empty: the whole vault.", control: { type: "text", key: "songsFolder" } },
         { name: "Columns", desc: "Use the full width: long songs flow into several columns instead of scrolling down.", control: { type: "toggle", key: "columns" } },
         { name: "Chord tones", desc: "Show the notes of every chord.", control: { type: "toggle", key: "tones" } },
         { name: "German note names", desc: "Tones and keys as H, B, Fis and fis-Moll. Chord names in files stay as written.", control: { type: "toggle", key: "german" } },

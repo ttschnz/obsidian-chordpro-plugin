@@ -59,7 +59,13 @@ try {
   await key("Enter");
   await waitFor(() => js(`app.workspace.getActiveFile()?.name === "02_Amazing Grace.cho" && !!document.querySelector(".cp-line.cp-found")`), "song opened at the hit");
   assert.equal(await js(`document.querySelector(".cp-line.cp-found").textContent.replace(/\\s+/g, "")`), "WasEmblind,butDnowIGsee"); // lyrics and chords of the line
-  console.log("✓ search song text");
+  // only the songs folder is searched: comments/Comments.cho is outside it
+  await js(`app.commands.executeCommandById("chordpro-songs:search-text")`);
+  await waitFor(() => js(`!!document.querySelector(".prompt-input")`), "search modal again");
+  await js(`(() => { const i = document.querySelector(".prompt-input"); i.value = "Translation"; i.dispatchEvent(new Event("input")); })()`);
+  await waitFor(() => js(`document.querySelector(".prompt .suggestion-empty")?.textContent.includes("“songs”")`), "nothing found outside the songs folder");
+  await key("Escape");
+  console.log("✓ search song text, only in the songs folder");
 
   // ---- opening: registered extension, default reading view
   await js(`app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath(${JSON.stringify(SONG)}))`);
