@@ -9,8 +9,11 @@ import { missingWasmAssets, removeEngine, ENGINE_INFO } from "./pdf-wasm.ts";
 import { loadSettings, isSettingKey, setSetting } from "./settings.ts";
 import type { ChordProSettings, SettingKey } from "./settings.ts";
 import { errorMessage } from "./util.ts";
+import { SongPropertyCache } from "./properties.ts";
 
 export default class ChordProPlugin extends Plugin {
+  /** song metadata as properties (Bases) */
+  songProperties = new SongPropertyCache(this);
   override settings: ChordProSettings = loadSettings(null);
   /** the chord added last, offered when adding the next one */
   lastChord = "";
@@ -32,6 +35,7 @@ export default class ChordProPlugin extends Plugin {
       const t = this.settings.viewTranspose;
       if (old in t) { t[f.path] = t[old]; delete t[old]; void this.saveSettings(); }
     }));
+    this.songProperties.install();
   }
 
   async saveSettings(): Promise<void> { await this.saveData(this.settings); }
@@ -138,6 +142,11 @@ class ChordProSettingTab extends PluginSettingTab {
         { name: "Reading view text size", control: { type: "slider", key: "viewFontSize", min: 12, max: 40, step: 1 } },
         { name: "Editing text size", control: { type: "slider", key: "editFontSize", min: 12, max: 32, step: 1 } },
         { name: "Reading view transpositions", render: (setting) => this.transpositionsRow(setting) },
+        {
+          name: "Song properties",
+          desc: "Use the songs' ChordPro metadata ({artist: …}, {key: …}, {meta: spotify …}) as properties, so bases can list, filter and sort songs by them.",
+          control: { type: "toggle", key: "properties" },
+        },
       ],
     }, {
       heading: "PDF export",
@@ -215,6 +224,7 @@ class ChordProSettingTab extends PluginSettingTab {
     if (!isSettingKey(key) || !setSetting(this.plugin.settings, key, typeof value === "string" ? value.trim() : value)) return Promise.resolve();
     const saved = this.plugin.saveSettings();
     this.plugin.refreshViews();
+    if (key === "properties") this.plugin.songProperties.announce();
     return saved;
   }
 

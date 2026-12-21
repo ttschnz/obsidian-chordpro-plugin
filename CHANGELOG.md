@@ -4,6 +4,11 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
+- **Song properties for Bases**: a song's ChordPro metadata (`{artist}`, `{key}`, `{album}` …, and any
+  `{meta: name value}`, such as a Spotify link) works as its properties, so Obsidian Bases can list,
+  filter, sort and group songs. The files stay plain ChordPro. Example base: `docs/songs.base`.
+- The reading view shows `{meta: …}` lines, with links for URLs.
+
 ## 0.1.2
 
 - PDF export always uses the built-in engine; the plugin no longer runs an installed `chordpro` program

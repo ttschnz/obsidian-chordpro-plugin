@@ -1,0 +1,107 @@
+filters:
+  and:
+    - file.ext == "cho"
+formulas:
+  song: file.asLink(if(note.title, note.title, file.basename))
+  artist: note.artist
+  key: note.key
+  tempo: note.tempo
+  time: note.time
+  album: note.album
+  year: note.year
+  tags: note.tags
+  listen: if(note.spotify, link(note.spotify, "Spotify"), "")
+properties:
+  formula.song:
+    displayName: Song
+  formula.artist:
+    displayName: Artist
+  formula.key:
+    displayName: Key
+  formula.tempo:
+    displayName: Tempo
+  formula.time:
+    displayName: Time
+  formula.album:
+    displayName: Album
+  formula.year:
+    displayName: Year
+  formula.tags:
+    displayName: Tags
+  formula.listen:
+    displayName: Listen
+  file.folder:
+    displayName: Folder
+  note.artist:
+    displayName: Artist
+  note.key:
+    displayName: Key
+views:
+  - type: table
+    name: All songs
+    columnSize:
+      formula.song: 260
+      formula.artist: 220
+    order:
+      - formula.song
+      - formula.artist
+      - formula.key
+      - formula.tempo
+      - formula.album
+      - formula.tags
+      - formula.listen
+      - file.folder
+    sort:
+      - property: formula.song
+        direction: ASC
+  - type: table
+    name: By artist
+    groupBy:
+      property: note.artist
+      direction: ASC
+    order:
+      - formula.song
+      - formula.key
+      - formula.tempo
+      - formula.listen
+    sort:
+      - property: formula.song
+        direction: ASC
+  - type: table
+    name: By folder
+    groupBy:
+      property: file.folder
+      direction: ASC
+    order:
+      - formula.song
+      - formula.artist
+      - formula.key
+      - formula.listen
+    sort:
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: By key
+    groupBy:
+      property: note.key
+      direction: ASC
+    order:
+      - formula.song
+      - formula.artist
+      - formula.tempo
+      - file.folder
+    sort:
+      - property: formula.song
+        direction: ASC
+  - type: table
+    name: With recording
+    filters:
+      and:
+        - note.spotify
+    order:
+      - formula.song
+      - formula.artist
+      - formula.listen
+    sort:
+      - property: formula.song
+        direction: ASC

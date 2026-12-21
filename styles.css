@@ -66,6 +66,7 @@
 .cp-title { font-size: 1.5em; font-weight: var(--font-bold); line-height: 1.2; margin-bottom: .15em; }
 .cp-subtitle { color: var(--text-muted); margin-bottom: .2em; }
 .cp-meta { color: var(--text-muted); font-size: var(--font-ui-small); }
+.cp-meta-link { display: block; width: fit-content; color: var(--link-external-color); }
 .cp-section { margin: .9em 0; }
 .cp-section.cp-chorus { border-left: 3px solid var(--background-modifier-border); padding-left: 1em; }
 .cp-section-label {

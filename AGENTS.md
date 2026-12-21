@@ -29,6 +29,7 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 | `src/settings.ts` | Settings type, defaults, and validation of saved data |
 | `src/view.ts` | `ChordProView` (a `TextFileView`): reading view, chord editing, source mode, toolbar, columns, paging, fullscreen |
 | `src/render.ts` | Renders a parsed song into the DOM |
+| `src/meta.ts`, `src/properties.ts` | Song metadata as properties: `meta.ts` turns directives into a frontmatter-like object (unit-tested); `properties.ts` answers `metadataCache.getFileCache()` for songs so Bases sees them, and refuses `processFrontMatter()` on songs. Obsidian has no API for properties of other file types, so this wraps those two methods; `test/e2e-bases.mjs` checks it against the real app |
 | `src/chordpro.ts` | Parser and serializer, chord edit operations, plain-text import. **The round trip must be lossless**: `serialize(parse(text)) === text` |
 | `src/theory.ts` | Chord tones, keys, key signatures, transposition |
 | `src/source-editor.ts` | CodeMirror 6 source editor |
@@ -60,7 +61,7 @@ npm test                                            # parser/serializer round tr
 OBSIDIAN_HARNESS_TMP=/tmp/cp-test node test/e2e.mjs # real Obsidian (Xvfb), temporary vault only
 ```
 
-Other end-to-end tests: `test/paging.mjs`, `test/fullscreen.mjs`, `test/engine-download.mjs` and `test/e2e-pdf-wasm.mjs`. `npm run test:pdf` compares the built-in engine with native `chordpro`. The harness never touches the user's Obsidian config or vaults: it uses a temporary `--user-data-dir` and HOME. Don't start `obsidian` any other way.
+Other end-to-end tests: `test/paging.mjs`, `test/fullscreen.mjs`, `test/engine-download.mjs`, `test/e2e-pdf-wasm.mjs` and `test/e2e-bases.mjs`. `npm run test:pdf` compares the built-in engine with native `chordpro`. The harness never touches the user's Obsidian config or vaults: it uses a temporary `--user-data-dir` and HOME. Don't start `obsidian` any other way.
 
 ## Releasing
 

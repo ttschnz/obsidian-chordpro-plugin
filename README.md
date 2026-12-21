@@ -19,6 +19,7 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 - **Uses the whole screen**: long songs flow into several columns. If a song is longer than one screen, swipe to turn pages; tap the left or right side to move one column. There is also a fullscreen mode.
 - **New songs**: paste lyrics, chords-over-lyrics text or ChordPro, and the plugin converts it. German chord names (H, B, fis) are converted if you want.
 - **PDF export** of a song, or of a whole folder as a songbook, rendered by ChordPro itself (see [PDF export](#pdf-export)).
+- **Songs in Bases**: a song's ChordPro metadata (artist, key, album, a Spotify link, tags …) works as its properties, so a base can list, filter, sort and group your songs (see [Song properties and Bases](#song-properties-and-bases)).
 
 | Columns | Chord editing | Phone |
 |---|---|---|
@@ -58,6 +59,26 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 
 - **Commands** (all can get hotkeys): new song, toggle reading view, toggle source, transpose the reading view up, down or back to the original key, toggle chord tones, toggle German note names, toggle fullscreen, export song as PDF.
 
+## Song properties and Bases
+
+The metadata a song already has in ChordPro becomes its properties: the standard directives (`{title}`, `{artist}`, `{composer}`, `{album}`, `{year}`, `{key}`, `{tempo}`, `{time}`, `{capo}`, `{copyright}` …) and anything you add with `{meta: name value}`:
+
+```
+{title: Morning Field}
+{artist: Ann Example}
+{album: Early Songs}
+{key: E}
+{tempo: 68}
+{meta: spotify https://open.spotify.com/track/…}
+{meta: tags opener, fast}
+```
+
+The files stay plain ChordPro. A property given several times becomes a list; `year`, `tempo` and `capo` are numbers; `tags` are tags. The reading view shows `{meta: …}` lines with the other meta lines, and links for URLs.
+
+Obsidian [Bases](https://help.obsidian.md/bases) can then list, filter, sort and group songs by `note.artist`, `note.key`, `note.spotify` and so on, and clicking a song opens it. [docs/songs.base](docs/songs.base) is a ready-made base: copy it into your vault. Bases tables leave the `note.*` cells of files that aren't Markdown notes empty (filters, sorting and grouping still work), so that base shows the columns as formulas: `formula.artist: note.artist`.
+
+The properties are read-only in Obsidian: edit them in the song. Turn the feature off under **Settings → ChordPro Songs → Song properties**.
+
 ## PDF export
 
 Right-click a song → **Export as PDF**, or a folder → **Export songs as PDF songbook**, or run the command **Export song as PDF**. The PDF goes into the folder set in the settings (default `pdf/`) and opens in a new tab.
@@ -77,7 +98,7 @@ The plugin only goes online to download the built-in PDF engine: two files from 
 
 ### Files
 
-The plugin reads and writes only the songs you open or export, the ChordPro config file you set, the PDFs it writes into the PDF folder, and the engine files in its own plugin folder. It doesn't start other programs and doesn't access anything outside the vault. To suggest folders in **New song**, it lists the vault's folder names.
+The plugin reads and writes only the songs you open or export, the ChordPro config file you set, the PDFs it writes into the PDF folder, and the engine files in its own plugin folder. It doesn't start other programs and doesn't access anything outside the vault. To suggest folders in **New song**, it lists the vault's folder names. For **Song properties**, it reads a song when something asks for its properties, such as a base that lists songs, and rereads it when it changes.
 
 ## Installation
 
@@ -89,7 +110,7 @@ Until the plugin is in Obsidian's community plugin list, install it manually or 
 ## ChordPro support
 
 The views understand what a song sheet usually contains:
-- `{title}`, `{subtitle}`, `{artist}`, `{key}` and other meta directives;
+- `{title}`, `{subtitle}`, `{artist}`, `{key}` and other meta directives, also `{meta: name value}`;
 - verse, chorus and bridge sections, with labels;
 - `{start_of_part: …}` and other environments;
 - `{chorus}` references, comments, and chord-only lines.
@@ -115,6 +136,7 @@ The plugin is written in strict TypeScript and bundled with esbuild. Development
 | `src/settings.ts` | Settings, defaults, checking saved settings |
 | `src/view.ts` | The song view (reading view, chord editing, source mode, columns, paging, fullscreen) |
 | `src/render.ts` | Renders a parsed song |
+| `src/meta.ts`, `src/properties.ts` | Song metadata as properties for Bases |
 | `src/chordpro.ts` | ChordPro parser and serializer, chord editing operations, text import |
 | `src/theory.ts` | Chord tones, keys, key signatures, transposition |
 | `src/source-editor.ts` | The CodeMirror source editor |
@@ -126,7 +148,8 @@ End-to-end tests run the plugin in a real, isolated Obsidian (Linux, needs `obsi
 
 ```sh
 OBSIDIAN_HARNESS_TMP=/tmp/cp-test npm run test:e2e   # also: node test/paging.mjs, test/fullscreen.mjs,
-                                                     # test/engine-download.mjs, test/e2e-pdf-wasm.mjs
+                                                     # test/engine-download.mjs, test/e2e-pdf-wasm.mjs,
+                                                     # test/e2e-bases.mjs
 npm run test:pdf                                     # built-in engine vs the chordpro program, PDF by PDF (development only)
 ```
 

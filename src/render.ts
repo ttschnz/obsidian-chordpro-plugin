@@ -2,6 +2,7 @@
 // edit mode and the read-only view mode.
 import * as cp from "./chordpro.ts";
 import * as th from "./theory.ts";
+import { splitMeta, isUrl } from "./meta.ts";
 
 /** A chord in a document: line index and index in that line's chords. */
 export interface ChordRef {
@@ -62,6 +63,16 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
     const { name, value } = line;
     if (name === "title") { el(box, "div", "cp-title", value ?? ""); return; }
     if (name === "subtitle") { el(box, "div", "cp-subtitle", value ?? ""); return; }
+    if (name === "meta") {
+      // {meta: name value}: shown like the other meta lines; a URL as a link
+      const kv = splitMeta(value);
+      if (kv && opts.showMeta !== false) {
+        const label = kv[0][0].toUpperCase() + kv[0].slice(1);
+        if (isUrl(kv[1])) el(box, "a", "cp-meta cp-meta-link external-link", label).setAttrs({ href: kv[1], target: "_blank", rel: "noopener", title: kv[1] });
+        else el(box, "div", "cp-meta", `${label}: ${kv[1]}`);
+      }
+      return;
+    }
     if (META.includes(name)) {
       if (opts.showMeta !== false && name !== "key") el(box, "div", "cp-meta", `${name[0].toUpperCase() + name.slice(1)}: ${value ?? ""}`);
       return;

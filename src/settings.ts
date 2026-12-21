@@ -32,6 +32,8 @@ export interface ChordProSettings {
   configPath: string;
   pdfFolder: string;
   openPdf: boolean;
+  /** ChordPro metadata as properties of the song files (Bases) */
+  properties: boolean;
 }
 
 export type SettingKey = keyof ChordProSettings;
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: Readonly<ChordProSettings> = {
   configPath: "",
   pdfFolder: "pdf",
   openPdf: true,
+  properties: true,
 };
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -73,6 +76,7 @@ const VALID: { [K in SettingKey]: (v: unknown) => v is ChordProSettings[K] } = {
   configPath: isString,
   pdfFolder: isString,
   openPdf: isBoolean,
+  properties: isBoolean,
 };
 
 export function isSettingKey(key: string): key is SettingKey {
