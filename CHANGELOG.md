@@ -4,6 +4,8 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
+## 0.1.2
+
 - PDF export always uses the built-in engine; the plugin no longer runs an installed `chordpro` program
   (no shell execution). The **Engine** and **ChordPro command** settings are gone.
 - **Find song** (ribbon button and command) is gone, so the plugin no longer lists the vault's files:
