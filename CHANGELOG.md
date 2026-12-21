@@ -9,6 +9,8 @@ The release workflow uses the section of the released version as the GitHub rele
 - **Find song** (ribbon button and command) is gone, so the plugin no longer lists the vault's files:
   Obsidian's quick switcher already finds song files by name.
 - Song rendering uses Obsidian's `createEl` helpers.
+- Columns are laid out by the plugin instead of CSS multi-column (only partly supported by older
+  Obsidian versions). A chorus that continues in the next column keeps its border only beside its own lines.
 
 ## 0.1.1
 
