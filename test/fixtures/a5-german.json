@@ -1,0 +1,14 @@
+{
+  "settings": { "chordnames": "relaxed" },
+  "diagrams": { "show": false },
+  "pdf": {
+    "papersize": "a5",
+    "diagrams": { "show": false },
+    "fonts": {
+      "title": { "name": "Times-Bold", "size": 16 },
+      "text": { "name": "Times-Roman", "size": 12 },
+      "chord": { "name": "Helvetica-Bold", "size": 10 }
+    }
+  },
+  "notes": { "system": "german" }
+}

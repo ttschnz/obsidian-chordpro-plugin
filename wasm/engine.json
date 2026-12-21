@@ -1,0 +1,15 @@
+{
+	"tag": "engine-6.050.7-e71e4b1b",
+	"chordpro": "6.050.7",
+	"zeroperl": "1.0.10",
+	"files": {
+		"zeroperl.wasm": {
+			"size": 25358252,
+			"sha256": "a6ae97f184fabc444b0b70d77c3d16475bfb3de16ebfb58ab8b2fbf98a53835e"
+		},
+		"chordpro-lib.tar": {
+			"size": 2596352,
+			"sha256": "e7b3f48d46e42fb7ce1c2b1102b221f255c3eccfd2d5b7e76762bb9dde94b920"
+		}
+	}
+}

@@ -1,0 +1,39 @@
+{title: Section Test Song}
+{artist: ChordPro Songs test suite}
+{key: Bb}
+{tempo: 72}
+{comment: Made-up text that covers the syntax the plugin has to keep intact.}
+
+{start_of_part: Intro}
+[Bb] | [Eb/Bb] | [Bb] | [F/A] [Gm7]
+{end_of_part}
+
+{start_of_verse: Strophe 1}
+[Bb]Über die Brücke und [F/A]weiter zum [Gm]Fluss,
+Wo der Weg mit[Eb]ten im [F]Grünen be[Bb]ginnt.
+Häuser und [Cm7]Gärten, [Fsus4]ein [F]letzter Gruss,
+Bis der Tag [Eb]leise im [F]Wind ver[Bb]rinnt.
+{end_of_verse}
+
+{start_of_chorus}
+[Eb]Singt, [F]singt, [Bb]singt mit [Gm]uns,
+[Cm]alle zu[F]sammen, [Bb]laut und leis.[F]
+{end_of_chorus}
+
+{start_of_verse}
+[Bb]Morgens am Fenster, [F/A]mittags am [Gm]See,
+Abends im [Eb]Licht von der [F]Lampe da[Bb]heim.
+{end_of_verse}
+
+{chorus}
+
+{start_of_bridge}
+[Gm]Und wenn es [D/F#]regnet, [Gm]singen wir [F]doch,
+[Eb]Und wenn es [F]schneit, dann [Bb]erst [Bb/D]recht [Eb]noch.
+{end_of_bridge}
+
+{start_of_chorus}
+[Eb]Singt, [F]singt, [Bb]singt mit [Gm]uns ... (2x)
+{end_of_chorus}
+
+{comment: Ende}

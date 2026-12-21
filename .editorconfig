@@ -9,3 +9,9 @@ indent_style = tab
 indent_size = 4
 quote_type = single
 tab_width = 4
+
+# plugin sources, tests and build scripts
+[{src,test,wasm}/**.{js,mjs}]
+indent_style = space
+indent_size = 2
+quote_type = double

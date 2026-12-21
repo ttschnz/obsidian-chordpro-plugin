@@ -1,0 +1,115 @@
+// Renders a parsed ChordPro document into DOM. Used by both the interactive
+// edit mode and the read-only view mode.
+import * as cp from "./chordpro.js";
+import * as th from "./theory.js";
+
+const SECTION_NAMES = { verse: "Verse", chorus: "Chorus", bridge: "Bridge", part: "Part", tab: "Tab", grid: "Grid" };
+const META = ["subtitle", "artist", "author", "composer", "lyricist", "key", "capo", "tempo", "time",
+  "copyright", "album", "year", "duration"];
+
+function el(parent, tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  parent?.append(e);
+  return e;
+}
+
+/** Notes of a chord as a small element (bass of slash chords marked), or null. */
+export function tonesEl(name, german) {
+  const t = th.chordTones(name);
+  if (!t) return null;
+  const span = el(null, "span", "cp-tones", t.tones.map((n) => th.prettyNote(n, german)).join(" "));
+  if (t.bass) {
+    span.append(" ");
+    const b = el(span, "span", "cp-bass", "/" + th.prettyNote(t.bass, german));
+    b.title = t.bassInChord ? "Bass note (a chord tone)" : "Bass note (not in the chord)";
+  }
+  return span;
+}
+
+/**
+ * Render `doc` into `root`.
+ * opts: {
+ *   interactive: bool,           edit mode: chords/letters carry data attributes
+ *   sel: {li, ci} | null,        selected chord
+ *   chordName: (name) => string, display transform (view-mode transposition)
+ *   tones: bool, german: bool,
+ *   showMeta: bool               show {key}, {artist} … lines
+ * }
+ */
+export function renderSong(root, doc, opts) {
+  root.replaceChildren();
+  let box = root;
+  let verseNo = 0;
+  const show = opts.chordName ?? ((n) => n);
+  doc.lines.forEach((line, li) => {
+    if (line.type === "lyric") return box.append(renderLyric(line, li, opts, show));
+    if (line.type === "blank") { if (box !== root) el(box, "div", "cp-blank"); return; }
+    if (line.type === "raw") return el(box, "div", "cp-raw", line.raw);
+    if (line.type === "comment") { if (opts.interactive) el(box, "div", "cp-directive", line.raw.trim()); return; }
+    const { name, value } = line;
+    if (name === "title") return el(box, "div", "cp-title", value ?? "");
+    if (name === "subtitle") return el(box, "div", "cp-subtitle", value ?? "");
+    if (META.includes(name)) {
+      if (opts.showMeta !== false && name !== "key") el(box, "div", "cp-meta", `${name[0].toUpperCase() + name.slice(1)}: ${value ?? ""}`);
+      return;
+    }
+    if (/^comment/.test(name) || name === "highlight") return el(box, "div", "cp-comment", value ?? "");
+    const m = name.match(/^start_of_(\w+)$/);
+    if (m) {
+      const sec = el(root, "div", "cp-section cp-" + m[1]);
+      let label = value || SECTION_NAMES[m[1]] || m[1];
+      if (m[1] === "verse" && !value) label += " " + ++verseNo;
+      el(sec, "div", "cp-section-label", label);
+      box = sec;
+      return;
+    }
+    if (/^end_of_/.test(name)) { box = root; return; }
+    if (opts.interactive) el(box, "div", "cp-directive", line.raw.trim());
+  });
+}
+
+function renderLyric(line, li, opts, show) {
+  const div = el(null, "div", "cp-line");
+  div.dataset.li = li;
+  const { text: t, chords } = line;
+  if (!t.trim()) div.classList.add("cp-chord-only");
+  if (!chords.length) div.classList.add("cp-no-chords");
+  // boxes start at chord positions and word starts, so long lines wrap between words
+  const starts = new Set([0, t.length]);
+  chords.forEach((c) => starts.add(Math.min(c.pos, t.length)));
+  for (let i = 1; i < t.length; i++) if (/\s/.test(t[i - 1]) && !/\s/.test(t[i])) starts.add(i);
+  const sorted = [...starts].sort((a, b) => a - b);
+  let word = null; // boxes of one word stay together, so lines only wrap between words
+  sorted.forEach((s, k) => {
+    const end = k + 1 < sorted.length ? sorted[k + 1] : t.length;
+    if (!opts.interactive && s === t.length && !chords.some((c) => Math.min(c.pos, t.length) === s)) return;
+    if (!word || s === 0 || /\s/.test(t[s - 1]) || s === t.length) word = el(div, "span", "cp-word");
+    const box = el(word, "span", "cp-box");
+    const crow = el(box, "span", "cp-chordrow");
+    chords.forEach((c, ci) => {
+      if (Math.min(c.pos, t.length) !== s) return;
+      const ch = el(crow, "span", "cp-chord");
+      el(ch, "b", null, show(c.name));
+      if (opts.tones) { const te = tonesEl(show(c.name), opts.german); if (te) ch.append(te); }
+      if (opts.interactive) {
+        ch.dataset.li = li;
+        ch.dataset.ci = ci;
+        if (!cp.isChordName(c.name)) { ch.classList.add("cp-bad"); ch.title = "Doesn't look like a chord name"; }
+        if (opts.sel && opts.sel.li === li && opts.sel.ci === ci) ch.classList.add("is-selected");
+      }
+    });
+    const trow = el(box, "span", "cp-textrow");
+    if (opts.interactive) {
+      for (let i = s; i < end; i++) el(trow, "span", "cp-ch", t[i]).dataset.pos = i;
+      if (s === t.length) {
+        const e = el(trow, "span", "cp-ch cp-end", " ");
+        e.dataset.pos = t.length;
+      }
+    } else {
+      trow.textContent = t.slice(s, end);
+    }
+  });
+  return div;
+}

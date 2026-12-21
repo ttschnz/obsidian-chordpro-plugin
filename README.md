@@ -1,118 +1,147 @@
-# Obsidian Sample Plugin
+# ChordPro Songs
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](https://www.chordpro.org) format (`.cho`). Read them on stage, edit chords by dragging them, see the notes of every chord and the key signature, play in another key, and export PDF songbooks. It works on desktop, tablet and phone.
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+![Reading view with chord tones and German note names](docs/reading-view.png)
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
+## Features
 
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open modal (simple)" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and outputs a Notice on click.
-- Registers a global interval which logs 'setInterval' to the console.
+- **`.cho` files are part of the vault**: `.cho`, `.chordpro`, `.chopro` and `.crd` files show up in the file explorer, search and quick switcher, and open in their own view.
+- **Three modes**, switched with the buttons in the tab header:
+  - **Reading view**: display only. Transpose for playing, chord tones and German note names change only what you see, never the file.
+  - **Chord editing**: click a letter to add a chord, drag chords to move them, or select one and use the keyboard or the toolbar at the bottom.
+  - **Source**: the raw ChordPro text, with chords and directives highlighted.
+- **Theory help**:
+  - Chord tones under every chord, with the bass note of slash chords marked. Handy on instruments where you pick which chord tone to play.
+  - Key signature on a staff. Click it to switch between treble and bass clef.
+  - Key detection when the song has no `{key}`.
+  - Transposing that spells chords correctly for the target key (F♯ in D major, G♭ in E♭ minor).
+- **Uses the whole screen**: long songs flow into several columns. If a song is longer than one screen, swipe to turn pages; tap the left or right side to move one column. There is also a fullscreen mode.
+- **New songs**: paste lyrics, chords-over-lyrics text or ChordPro, and the plugin converts it. German chord names (H, B, fis) are converted if you want.
+- **PDF export** of a song, or of a whole folder as a songbook, rendered by ChordPro itself (see [PDF export](#pdf-export)).
 
-## First time developing plugins?
+| Columns | Chord editing | Phone |
+|---|---|---|
+| ![Long song in two columns](docs/columns.png) | ![Chord editing with the selection toolbar](docs/editing.png) | ![Phone](docs/phone.png) |
 
-Quick starting guide for new plugin devs:
+## Usage
 
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `src/main.ts` to `main.js`.
-- Make changes to `src/main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
+- **Open a song**: click a `.cho` file, or use the **Find song** ribbon button or command, which searches titles and file names.
+- **New song**: right-click a folder → **New song**, or run the command **New song**.
+- **Chord editing**:
+  - Click a letter to add a chord there. Double-click a chord to rename it.
+  - Drag a chord to move it, also into another line.
+  - The selected chord can be moved with the keyboard:
 
-## Releasing new releases
+    | Keys | Action |
+    |---|---|
+    | ← → | One letter |
+    | Shift+← → | One word |
+    | ↑ ↓ | Line above / below |
+    | Delete | Remove |
+    | Enter or F2 | Rename |
+    | Tab | Next chord |
+    | Ctrl+Z / Ctrl+Y | Undo / redo |
 
-This template includes a GitHub Actions workflow, [`.github/workflows/release.yml`](.github/workflows/release.yml), that builds your plugin and drafts a release whenever you push a tag.
+  - On touch screens, the toolbar at the bottom has the same actions.
+  - **Key** writes `{key}` into the file. **Transpose** rewrites all chords in the file.
+- **Reading view**:
+  - **Play in** shows the song in another key without changing the file. The plugin remembers this per song; reset it under **Settings → ChordPro Songs**.
+  - Turning pages:
 
-- If your new release needs a newer version of Obsidian, update `minAppVersion` in `manifest.json` first.
-- Run `npm version patch`, `npm version minor` or `npm version major`. This bumps the version in `package.json` and `manifest.json`, and adds the new version to `versions.json` so older versions of Obsidian can download a compatible older version of your plugin.
-- `npm version` also commits these changes and tags the commit with the new version, such as `1.0.1`, so you don't need to create the tag yourself. The tag has no `v` prefix, because `.npmrc` sets `tag-version-prefix=""`.
-- Push the commit and the tag, for example `git push` and then `git push origin 1.0.1`.
-- The workflow then builds `main.js`, creates a [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) for `main.js` and `styles.css` (if present), and creates a draft GitHub release with `manifest.json`, `main.js` and `styles.css` attached.
-- Open the draft on your repo's Releases page, add release notes, and publish it.
+    | Input | Action |
+    |---|---|
+    | PageUp / PageDown / Space | Page |
+    | ← → | One column |
+    | Swipe | Page |
+    | Tap the left third / elsewhere | One column back / forward |
 
-Users can check that a release file was built by your workflow from your repository with `gh attestation verify main.js --repo <owner>/<repo>`. Artifact attestations are available for public repositories.
+- **Commands** (all can get hotkeys): new song, find song, toggle reading view, toggle source, transpose the reading view up, down or back to the original key, toggle chord tones, toggle German note names, toggle fullscreen, export song as PDF.
 
-If you do not use GitHub Actions, you can release by hand instead:
+## PDF export
 
-- Update the version in `manifest.json` and add it to `versions.json` (or run `npm version` as above).
-- Run `npm run build`.
-- Create a new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
+Right-click a song → **Export as PDF**, or a folder → **Export songs as PDF songbook**, or run the command **Export song as PDF**. The PDF goes into the folder set in the settings (default `pdf/`) and opens in a new tab.
 
-## Adding your plugin to the community plugin list
+The PDF is rendered by [ChordPro](https://www.chordpro.org), so it looks exactly like the output of the `chordpro` command. You can use your own ChordPro config file (JSON) by setting its vault path in the settings. There are two engines:
 
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
+- **Installed `chordpro`** (desktop only): if the `chordpro` program is installed, the plugin runs it. Nothing is downloaded.
+- **Built-in engine** (desktop, tablet and phone): ChordPro running inside Obsidian on Perl compiled to WebAssembly ([zeroperl](https://github.com/6over3/zeroperl)).
+  - **Download:** it is about 27 MB, too big to ship with the plugin. The first time you export with it, the plugin asks before downloading it from this repository's [GitHub releases](https://github.com/ttschnz/obsidian-chordpro-plugin/releases) into its plugin folder.
+  - **Check:** each file is checked against its SHA-256 before it is saved.
+  - **Manage:** **Settings → ChordPro Songs → Built-in engine** shows whether it is installed and lets you download or remove it.
+  - **Syncing:** if you sync your vault with Obsidian Sync, note that files over 5 MB are not synced on the Standard plan, so download the engine on each device.
 
-## How to use
+The **Engine** setting picks one: **Automatic** uses the installed `chordpro` on desktop if there is one, and the built-in engine otherwise.
 
-- Clone this repo.
-- Make sure your NodeJS is at least v18 (`node --version`).
-- `npm i` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
+### Network use
 
-## Manually installing the plugin
+The plugin only goes online to download the built-in PDF engine: two files from `github.com/ttschnz/obsidian-chordpro-plugin/releases`. That happens only after you confirm it in a dialog or press **Download** in the settings. Nothing about your vault or your songs is sent anywhere, and there is no telemetry.
 
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
+## Installation
 
-## Improve code quality with eslint
+Until the plugin is in Obsidian's community plugin list, install it manually or with BRAT:
 
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code.
-- This project already has eslint preconfigured, you can invoke a check by running`npm run lint`
-- Together with a custom eslint [plugin](https://github.com/obsidianmd/eslint-plugin) for Obsidan specific code guidelines.
-- A GitHub action is preconfigured to automatically lint every commit on all branches.
+- **Manual**: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/ttschnz/obsidian-chordpro-plugin/releases/latest) into `<vault>/.obsidian/plugins/chordpro-songs/`, then enable **ChordPro Songs** under **Settings → Community plugins**.
+- **[BRAT](https://github.com/TfTHacker/obsidian42-brat)**: add the beta plugin `ttschnz/obsidian-chordpro-plugin`.
 
-## Document your code with TSDoc
+## ChordPro support
 
-- The sample code documents its classes, functions and settings with [TSDoc](https://tsdoc.org/) comments (`/** ... */`).
-- Your editor shows these comments when you hover over a name or pick it from autocomplete, the same way it shows the documentation in `obsidian.d.ts`.
-- You can document your own code the same way if you like. It is optional, and most helpful where a name alone does not explain what something does.
+The views understand what a song sheet usually contains:
+- `{title}`, `{subtitle}`, `{artist}`, `{key}` and other meta directives;
+- verse, chorus and bridge sections, with labels;
+- `{start_of_part: …}` and other environments;
+- `{chorus}` references, comments, and chord-only lines.
 
-## Funding URL
+Anything else is kept exactly as written and shown as-is. Saving never changes lines you didn't edit. The PDF export uses the complete ChordPro implementation, including grids, tabs, `{define}` and config files.
 
-You can include funding URLs where people who use your plugin can financially support it.
+## Development
 
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
-
-```json
-{
-	"fundingUrl": "https://buymeacoffee.com"
-}
+```sh
+npm install
+npm run dev -- --vault /path/to/test-vault    # rebuild on change, install into that vault
+npm run build                                 # production build into dist/
+npm run lint
+npm test                                      # unit tests (parser, serializer, music theory)
 ```
 
-If you have multiple URLs, you can also do:
+The plugin is plain JavaScript (ES modules), bundled with esbuild:
 
-```json
-{
-	"fundingUrl": {
-		"Buy Me a Coffee": "https://buymeacoffee.com",
-		"GitHub Sponsor": "https://github.com/sponsors",
-		"Patreon": "https://www.patreon.com/"
-	}
-}
+| File | What it does |
+|---|---|
+| `src/main.js` | Plugin lifecycle, commands, settings |
+| `src/view.js` | The song view (reading view, chord editing, source mode, columns, paging, fullscreen) |
+| `src/render.js` | Renders a parsed song |
+| `src/chordpro.js` | ChordPro parser and serializer, chord editing operations, text import |
+| `src/theory.js` | Chord tones, keys, key signatures, transposition |
+| `src/source-editor.js` | The CodeMirror source editor |
+| `src/modals.js` | New song, find song, confirm dialogs |
+| `src/pdf*.js` | PDF export (native `chordpro` and the built-in engine) |
+| `wasm/` | Builds and publishes the built-in engine, see [wasm/README.md](wasm/README.md) |
+
+End-to-end tests run the plugin in a real, isolated Obsidian (Linux, needs `obsidian` and `Xvfb`). They never touch your own vaults or Obsidian settings:
+
+```sh
+OBSIDIAN_HARNESS_TMP=/tmp/cp-test npm run test:e2e   # also: node test/paging.mjs, test/fullscreen.mjs,
+                                                     # test/engine-download.mjs, test/e2e-pdf-wasm.mjs
+npm run test:pdf                                     # built-in engine vs native chordpro, PDF by PDF
 ```
 
-## API Documentation
+### Releasing
 
-See https://docs.obsidian.md
+1. If the engine changed (a new ChordPro or zeroperl version, or a change in `wasm/`):
+   1. Run `npm run build:wasm`. This needs `chordpro` installed and updates `wasm/engine.json`.
+   2. Run `npm run publish:engine`. This creates the engine release with the GitHub CLI.
+   3. Commit `wasm/engine.json`.
+2. Run `npm version patch` (or `minor`/`major`). This updates `package.json`, `manifest.json` and `versions.json` and creates the tag.
+3. Push with `git push --follow-tags`. The release workflow builds and tests, checks that the engine release exists, and drafts the release with `main.js`, `manifest.json` and `styles.css`. Publish the draft on GitHub.
 
-## Contributing to this sample plugin
+## License
 
-Only collaborators can open pull requests in this repository. To propose a change:
+The plugin is released under the [MIT License](LICENSE).
 
-1. Fork the repository and commit the change on a branch in your fork.
-2. [Open an issue](https://github.com/obsidianmd/obsidian-sample-plugin/issues/new) that explains the change and why it is needed, and links your branch or commit.
-3. A maintainer reviews the proposal and, if it is accepted, lands the change.
+The built-in PDF engine is not part of the plugin files; it is downloaded separately. It contains third-party software under its own licenses, notably:
+- [ChordPro](https://github.com/ChordPro/chordpro) by Johan Vromans, under the [Artistic License 2.0](wasm/licenses/Artistic-2.0.txt);
+- Perl, PDF::API2 and other Perl modules;
+- zeroperl.
 
-If you created your plugin from this template, remove this section from your README.
+`main.js` includes zeroperl-ts (Apache-2.0). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full list. This plugin is not affiliated with the ChordPro project.

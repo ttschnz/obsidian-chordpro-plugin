@@ -1,8 +1,203 @@
-/*
+/* ChordPro Songs — uses Obsidian theme variables so it follows light/dark themes. */
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+.cp-view {
+  display: flex;
+  flex-direction: column;
+  padding: 0 !important;
+  overflow: hidden !important;
+  outline: none;
+  --cp-chord-color: var(--text-accent);
+}
 
-If your plugin does not need CSS, delete this file.
+/* ---------- toolbar */
+.cp-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  padding: 6px var(--size-4-4);
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+.cp-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cp-right { margin-left: auto; }
+.cp-pager { display: inline-flex; align-items: center; gap: 2px; margin-right: 8px; }
+.cp-label { font-weight: var(--font-semibold); }
+.cp-muted { color: var(--text-muted); }
+.cp-toolbar select.dropdown { padding-top: 0; padding-bottom: 0; height: var(--input-height); }
+.cp-toolbar button:not(.clickable-icon) { padding: 2px 10px; height: auto; }
+.cp-toolbar button.cp-link {
+  background: none; box-shadow: none; border: none; padding: 0;
+  color: var(--text-muted); text-decoration: underline dotted; cursor: pointer;
+}
+.cp-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.cp-icon-btn:disabled { opacity: .35; }
 
-*/
+.cp-sig { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.cp-sig svg { display: block; }
+.cp-sig svg line { stroke: var(--text-faint); stroke-width: 1; }
+.cp-sig svg text { fill: var(--text-normal); font: 17px var(--font-interface); }
+.cp-sig svg text.cp-clef { fill: var(--text-faint); font-size: 9px; }
+.cp-sig-text { font-weight: var(--font-semibold); letter-spacing: 1px; }
+
+/* ---------- song */
+.cp-scroll { flex: 1; overflow: auto; position: relative; }
+/* paged columns: the plugin turns pages/columns itself (swipe, tap, wheel, keys) */
+.cp-scroll.cp-scroll-paged { overflow: hidden; touch-action: pinch-zoom; overscroll-behavior: contain; }
+.cp-endmark { position: absolute; top: 0; width: 1px; height: 1px; pointer-events: none; }
+.cp-source { flex: 1; overflow: hidden; }
+.cp-source .cm-editor { height: 100%; padding: var(--size-4-4); }
+.cp-source .cm-editor.cm-focused { outline: none; }
+.cp-src-chord { color: var(--cp-chord-color); font-weight: var(--font-bold); }
+.cp-src-directive { color: var(--text-muted); }
+.cp-src-comment { color: var(--text-faint); font-style: italic; }
+
+.cp-song {
+  --cp-font-size: 20px;
+  font-size: var(--cp-font-size);
+  font-family: var(--font-text);
+  padding: var(--size-4-6) var(--size-4-8) 160px;
+  max-width: var(--file-line-width, 900px);
+  margin: 0 auto;
+  user-select: text;
+}
+.is-mobile .cp-song { padding: var(--size-4-4) var(--size-4-4) 160px; }
+.cp-title { font-size: 1.5em; font-weight: var(--font-bold); line-height: 1.2; margin-bottom: .15em; }
+.cp-subtitle { color: var(--text-muted); margin-bottom: .2em; }
+.cp-meta { color: var(--text-muted); font-size: var(--font-ui-small); }
+.cp-section { margin: .9em 0; }
+.cp-section.cp-chorus { border-left: 3px solid var(--background-modifier-border); padding-left: 1em; }
+.cp-section-label {
+  font: var(--font-semibold) 11px var(--font-interface);
+  text-transform: uppercase; letter-spacing: .06em; color: var(--text-faint);
+}
+.cp-comment {
+  display: inline-block; font-style: italic; color: var(--text-muted);
+  background: var(--background-secondary); border-radius: var(--radius-s); padding: 0 .4em; margin: .2em 0;
+}
+.cp-directive { font: var(--font-smallest) var(--font-monospace); color: var(--text-faint); }
+.cp-blank { height: .6em; }
+.cp-raw { font-family: var(--font-monospace); font-size: .8em; white-space: pre; }
+
+.cp-line { padding: 1px 0; border-radius: var(--radius-s); }
+.cp-word { display: inline-block; white-space: nowrap; vertical-align: bottom; }
+.cp-box { display: inline-flex; flex-direction: column; vertical-align: bottom; }
+.cp-chordrow {
+  min-height: 1.3em; display: flex; gap: .3em; padding-right: .35em;
+  font: var(--font-bold) .8em/1.3em var(--font-interface);
+}
+.cp-no-chords .cp-chordrow { min-height: 0; }
+.cp-mode-view .cp-chordrow:empty { min-height: 0; } /* wrapped rows without chords take no extra space */
+.cp-mode-edit .cp-no-chords .cp-chordrow { min-height: 1.3em; }
+.cp-textrow { white-space: pre; line-height: 1.35em; }
+.cp-textrow:empty::after { content: "\200b"; } /* a chord after the last word keeps its text line, so it stays on the chord row */
+.cp-chord-only .cp-textrow { line-height: .4em; }
+.cp-chord { color: var(--cp-chord-color); display: inline-flex; flex-direction: column; align-items: flex-start; white-space: nowrap; }
+.cp-tones { font: var(--font-normal) .7em/1.2 var(--font-interface); color: var(--text-muted); }
+.cp-bass { color: var(--color-blue); font-weight: var(--font-bold); }
+
+/* multi-column layout */
+.cp-song.cp-measure { max-width: none; }
+.cp-song.cp-measure .cp-line { white-space: nowrap; width: max-content; }
+.cp-song.cp-measure-height { max-width: none; width: calc(var(--cp-col-width) + 48px); padding: 16px 24px; margin: 0; }
+.cp-song.cp-columns {
+  max-width: none;
+  margin: 0 auto;
+  padding: 16px 24px;
+  column-count: var(--cp-cols);
+  column-width: var(--cp-col-width);
+  column-gap: 40px;
+  column-rule: 1px solid var(--background-modifier-border-hover);
+  width: calc(var(--cp-cols) * var(--cp-col-width) + (var(--cp-cols) - 1) * 40px + 48px);
+}
+.cp-song.cp-columns.cp-paged {
+  column-fill: auto;
+  height: calc(var(--cp-col-height) + 32px);
+  width: calc(var(--cp-page-width) + 48px);
+  margin: 0;
+}
+.cp-columns .cp-title, .cp-columns .cp-subtitle, .cp-columns .cp-meta { column-span: all; }
+.cp-columns .cp-section { break-inside: avoid; margin-top: 0; }
+.cp-columns .cp-section.cp-split { break-inside: auto; }
+.cp-columns .cp-line, .cp-columns .cp-section-label { break-inside: avoid; }
+.cp-columns .cp-section-label { break-after: avoid; }
+
+/* edit mode */
+.cp-mode-edit .cp-line { cursor: text; }
+.cp-mode-edit .cp-line:hover { background: var(--background-modifier-hover); }
+.cp-mode-edit .cp-chord {
+  cursor: grab; border-radius: var(--radius-s); padding: 0 2px; margin-left: -2px;
+  user-select: none; touch-action: none;
+}
+.cp-mode-edit .cp-chord:hover { background: var(--background-modifier-hover); }
+.cp-chord.is-selected { background: var(--interactive-accent) !important; color: var(--text-on-accent); }
+.cp-chord.is-selected .cp-tones, .cp-chord.is-selected .cp-bass { color: var(--text-on-accent); }
+.cp-chord.is-dragging { opacity: .25; }
+.cp-chord.cp-bad b { text-decoration: wavy underline var(--text-error); }
+.cp-mode-edit .cp-song { user-select: none; }
+.cp-ch { border-radius: 2px; }
+.cp-ch.cp-end { display: inline-block; min-width: 1.2em; }
+.cp-ch.is-target { background: var(--text-highlight-bg); }
+.cp-ch.is-drop { background: var(--interactive-accent); color: var(--text-on-accent); }
+.cp-ch.cp-end.is-drop, .cp-ch.cp-end.is-target { background: var(--background-modifier-active-hover); }
+
+.cp-ghost {
+  position: fixed; z-index: var(--layer-popover); pointer-events: none;
+  transform: translate(-50%, -130%);
+  font: var(--font-bold) 15px var(--font-interface);
+  background: var(--interactive-accent); color: var(--text-on-accent);
+  padding: 0 5px; border-radius: var(--radius-s);
+}
+
+/* popover & selection toolbar */
+.cp-pop {
+  position: absolute; z-index: 10;
+  background: var(--background-primary); border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m); box-shadow: var(--shadow-s);
+  font-family: var(--font-interface); font-size: var(--font-ui-small);
+}
+.cp-pop { padding: 8px; width: min(310px, calc(100% - 8px)); }
+.cp-pop-form { display: flex; gap: 6px; }
+.cp-pop-form input { flex: 1; min-width: 0; font-weight: var(--font-bold); }
+.cp-pop-german { display: flex; align-items: center; gap: 4px; margin: 6px 0 2px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.cp-pop-palette { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.cp-pop-palette button { padding: 0 8px; height: 24px; font-weight: var(--font-bold); color: var(--cp-chord-color); }
+.cp-selbar {
+  display: flex; align-items: center; justify-content: center; gap: 2px; flex-wrap: wrap;
+  padding: 4px var(--size-4-2); border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary); font-family: var(--font-interface);
+}
+.cp-selbar-label { font-weight: var(--font-bold); color: var(--cp-chord-color); margin-right: 8px; min-width: 2.5em; text-align: right; }
+.cp-selbar .cp-icon-btn { padding: 4px 6px; }
+.is-mobile .cp-selbar .cp-icon-btn { padding: 8px 9px; }
+
+/* new song modal */
+.cp-new-modal { width: min(760px, 96vw); }
+.cp-new-text { width: 100%; height: 30vh; font-family: var(--font-monospace); font-size: var(--font-ui-small); resize: vertical; }
+.cp-new-hint { color: var(--text-muted); font-size: var(--font-ui-small); margin: 4px 0; }
+.cp-new-preview { max-height: 22vh; overflow: auto; font-size: var(--font-ui-smaller); background: var(--background-secondary); padding: 8px; border-radius: var(--radius-s); }
+.cp-error { color: var(--text-error); min-height: 1em; }
+
+/* print the reading view */
+@media print {
+  .cp-toolbar, .cp-pop, .cp-selbar { display: none !important; }
+  .cp-scroll { overflow: visible; }
+}
+
+/* ---------- fullscreen: the view covers the whole window (and the screen where allowed) */
+.cp-view.cp-fullscreen {
+  position: fixed; inset: 0; z-index: var(--layer-modal);
+  background: var(--background-primary);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
+}
+.cp-view.cp-fullscreen .cp-toolbar { display: none !important; }
+.cp-fsbar { display: none; }
+.cp-fullscreen .cp-fsbar {
+  display: flex; align-items: center; gap: 2px;
+  position: absolute; z-index: 5;
+  right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom));
+  padding: 2px 6px; border-radius: var(--radius-m);
+  background: var(--background-secondary); border: 1px solid var(--background-modifier-border);
+  opacity: .45; transition: opacity .15s;
+}
+.cp-fullscreen .cp-fsbar:hover, .cp-fullscreen .cp-fsbar:focus-within, .is-mobile .cp-fullscreen .cp-fsbar { opacity: .8; }
+.cp-fs-page { font-size: var(--font-ui-smaller); margin: 0 4px; }
+.cp-fullscreen .cp-selbar { padding-right: 150px; }
