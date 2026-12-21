@@ -150,4 +150,15 @@ test("transpose", () => {
   assert.equal(th.keyValue(th.shiftKey(th.parseKey("A"), 1)), "Bb");
   assert.equal(th.keyValue(th.shiftKey(th.parseKey("Em"), -1)), "Ebm");
 });
-console.log(`ok: theory, ${n} tests total`);
+console.log("ok: theory");
+
+// 4. styles.css uses no CSS multi-column / fragmentation (only partly supported by Obsidian 1.4.5):
+// the view lays out its columns itself.
+test("styles.css: no multi-column properties", () => {
+  const css = readFileSync(join(here, "..", "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const props = [...css.matchAll(/(?:^|[{;\s])(-(?:webkit|moz)-)?([a-z-]+)\s*:/g)].map((m) => m[2]);
+  assert.ok(props.includes("display"), "found the properties");
+  const bad = props.filter((p) => /^(columns|column-(count|width|gap|rule|rule-[a-z]+|fill|span)|break-(inside|before|after)|page-break-[a-z]+)$/.test(p));
+  assert.deepEqual(bad, []);
+});
+console.log(`ok: styles, ${n} tests total`);
