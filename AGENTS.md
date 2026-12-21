@@ -36,7 +36,7 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 | `src/pdf.ts` | PDF export: chooses the engine (native `chordpro` or built-in) and asks before downloading |
 | `src/pdf-wasm*.ts`, `src/pdf-worker.ts`, `src/pdf-protocol.ts` | Built-in engine: ChordPro in zeroperl (WebAssembly) in a Web Worker; `pdf-protocol.ts` types and checks the worker messages |
 | `src/util.ts`, `src/env.d.ts` | Small helpers; ambient types (the worker bundle module, `window.require`) |
-| `wasm/` | Builds and publishes the engine; see `wasm/README.md`. `wasm/engine.json` is generated and committed |
+| `wasm/` | Builds the engine (`nix develop -c npm run build:wasm`); see `wasm/README.md`. `wasm/engine.json` is generated and committed, and CI checks that it builds the same engine |
 | `test/` | Unit tests, isolated-Obsidian end-to-end tests (`harness.mjs`), fixtures |
 
 ## Rules

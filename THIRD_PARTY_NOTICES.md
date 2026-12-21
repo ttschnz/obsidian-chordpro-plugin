@@ -12,7 +12,7 @@ ChordPro Songs itself is under the [MIT License](LICENSE). This file lists the t
 
 ## In the built-in PDF engine (downloaded on demand, not part of the plugin release)
 
-The engine is published as a separate GitHub release of this repository; its tag is in [`wasm/engine.json`](wasm/engine.json). It consists of two files, and the plugin downloads them only after the user agrees.
+The engine is attached to each GitHub release of this repository, built by the release workflow; its sizes and hashes are in [`wasm/engine.json`](wasm/engine.json). It consists of two files, and the plugin downloads them only after the user agrees.
 
 ### `zeroperl.wasm`
 

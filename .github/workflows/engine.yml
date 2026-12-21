@@ -1,0 +1,43 @@
+name: PDF engine is reproducible
+
+# The release workflow builds the PDF engine and requires it to match wasm/engine.json.
+# This runs the same check on every change that can affect the engine, so a mismatch shows up
+# in the pull request, not at release time.
+on:
+    push:
+        branches: ['**']
+        paths:
+            - 'wasm/**'
+            - 'test/fixtures/**'
+            - 'flake.nix'
+            - 'flake.lock'
+            - 'package-lock.json'
+            - '.github/workflows/engine.yml'
+    pull_request:
+        branches: ['**']
+        paths:
+            - 'wasm/**'
+            - 'test/fixtures/**'
+            - 'flake.nix'
+            - 'flake.lock'
+            - 'package-lock.json'
+            - '.github/workflows/engine.yml'
+    workflow_dispatch:
+
+jobs:
+    engine:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: 24
+                  cache: 'npm'
+            - uses: cachix/install-nix-action@v31
+            - run: npm ci
+            - name: Build PDF engine
+              run: nix develop --command npm run build:wasm
+            - name: Check that the PDF engine matches wasm/engine.json
+              run: |
+                  git diff --exit-code wasm/engine.json \
+                    || { echo "::error::The engine built here differs from wasm/engine.json: run nix develop -c npm run build:wasm and commit wasm/engine.json"; exit 1; }

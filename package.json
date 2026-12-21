@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-chordpro-songs",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "View, edit and transpose ChordPro song files in Obsidian, and export them as PDF.",
 	"main": "dist/main.js",
 	"type": "module",
@@ -16,7 +16,6 @@
 		"typecheck": "tsc --noEmit",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
 		"build:wasm": "node wasm/build-assets.mjs",
-		"publish:engine": "node wasm/publish-engine.mjs",
 		"test:pdf": "node test/pdf-wasm.mjs",
 		"test:e2e": "node test/e2e.mjs",
 		"test:e2e-pdf": "node test/e2e-pdf-wasm.mjs"

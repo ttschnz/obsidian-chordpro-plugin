@@ -4,14 +4,15 @@
 //   node wasm/build-assets.mjs [--songs <dir>] [--config <json>] [--chordpro <path>] [--out <dir>]
 //
 // Output (into dist/, gitignored; `npm run dev -- --vault <dir>` copies them into a vault's plugin folder,
-// `node wasm/publish-engine.mjs` uploads them as the engine release the plugin downloads from):
+// the release workflow attaches them to the plugin's GitHub release, where the plugin downloads them):
 //   dist/zeroperl.wasm      Perl 5.42 for WASI, copied unchanged from @6over3/zeroperl-ts
 //   dist/chordpro-lib.tar   shim/  pure-Perl stand-ins for XS modules zeroperl lacks
 //                           lib/   ChordPro + CPAN modules (only the files actually used) + ChordPro/res
 //                           licenses/  license texts of everything in the two files
 //                           meta.json
-//   wasm/engine.json        release tag, sizes and SHA-256 of the two files (committed; the plugin
-//                           embeds it to download and verify the engine)
+//   wasm/engine.json        versions, sizes and SHA-256 of the two files (committed; the plugin
+//                           embeds it to verify the engine, and the release workflow checks that
+//                           its own build matches it)
 //
 // How "only the files actually used" is determined: the complete pure-Perl module trees of the
 // installed (nix) chordpro are mounted into an in-memory file system, ChordPro is run *inside
@@ -213,11 +214,10 @@ const writeIfChanged = (f, data) => { if (!(fs.existsSync(f) && fs.readFileSync(
 writeIfChanged(path.join(outDir, "chordpro-lib.tar"), tar);
 writeIfChanged(path.join(outDir, "zeroperl.wasm"), wasm);
 
-// what the plugin downloads: one GitHub release per engine build, tagged by version and content
+// what the plugin checks the engine files against (they are attached to every plugin release)
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const files = { "zeroperl.wasm": { size: wasm.length, sha256: sha(wasm) }, "chordpro-lib.tar": { size: tar.length, sha256: sha(tar) } };
 const engine = {
-  tag: `engine-${meta.chordpro}-${sha(files["zeroperl.wasm"].sha256 + files["chordpro-lib.tar"].sha256).slice(0, 8)}`,
   chordpro: meta.chordpro,
   zeroperl: meta.zeroperl,
   files,
@@ -228,5 +228,5 @@ const mb = (n) => (n / 1048576).toFixed(2) + " MiB";
 console.log(`modules: ${meta.modules.length} .pm (${origin.core || 0} from perl core not embedded in zeroperl), ${sorted.length} files total`);
 console.log(`wrote ${path.join(outDir, "chordpro-lib.tar")} (${mb(tar.length)})`);
 console.log(`wrote ${path.join(outDir, "zeroperl.wasm")} (${mb(wasm.length)}, zeroperl-ts ${zpPkg.version})`);
-console.log(`engine.json: ${engine.tag}`);
+console.log(`engine.json: ChordPro ${engine.chordpro}, zeroperl ${engine.zeroperl}`);
 console.log(`done in ${((performance.now() - t0) / 1000).toFixed(1)} s`);

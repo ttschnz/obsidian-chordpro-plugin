@@ -4,6 +4,12 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
+## 0.1.1
+
+- The PDF engine is built by the release workflow from pinned sources (`flake.lock`, `package-lock.json`)
+  and attached to each plugin release; the plugin downloads it from the release of its own version.
+- The installed engine is checked against its SHA-256 hashes each time it starts. An engine that doesn't
+  match the plugin version isn't run; the export offers to download the matching one.
 - Styles: no `!important` and no `text-decoration` (review lint); the dotted link and the
   unknown-chord marker are drawn with borders instead.
 - Settings: on Obsidian 1.13 and newer the settings tab is declared with `getSettingDefinitions()`, so
