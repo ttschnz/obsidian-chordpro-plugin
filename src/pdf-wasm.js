@@ -6,13 +6,17 @@ import WORKER_SOURCE from "virtual:chordpro-pdf-worker";
 import ENGINE from "../wasm/engine.json";
 
 export const WASM_ASSETS = { wasm: "zeroperl.wasm", lib: "chordpro-lib.tar" };
-// The engine files are not part of the plugin release (Obsidian installs only main.js, manifest.json
-// and styles.css): they are downloaded once, after the user agrees, from this repository's GitHub
-// release `ENGINE.tag` and checked against the sizes and SHA-256 hashes in wasm/engine.json.
+// Obsidian installs only main.js, manifest.json and styles.css from a plugin release. The engine
+// files are attached to the same GitHub release, and the plugin downloads them once, after the user
+// agrees, from the release of its own version. wasm/engine.json (bundled into main.js) holds their
+// sizes and SHA-256 hashes: downloads are checked before they are saved, and the installed files
+// each time the engine starts, so a plugin version only ever runs the engine it was released with.
 export const ENGINE_REPO = "ttschnz/obsidian-chordpro-plugin";
 export const ENGINE_INFO = ENGINE;
 // (tests point `window.chordproEngineBaseUrl` at a local server)
-export const engineUrl = (file) => `${window.chordproEngineBaseUrl || `https://github.com/${ENGINE_REPO}/releases/download`}/${ENGINE.tag}/${file}`;
+export const engineUrl = (plugin, file) =>
+  `${window.chordproEngineBaseUrl || `https://github.com/${ENGINE_REPO}/releases/download`}/${plugin.manifest.version}/${file}`;
+const sha256 = async (data) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
 export const engineDownloadSize = () => Object.values(ENGINE.files).reduce((n, f) => n + f.size, 0);
 const IDLE_MS = 5 * 60 * 1000; // terminate the worker (frees ~100-150 MB) after 5 idle minutes
 // wasm memory never shrinks: after a big songbook (82 songs -> ~190 MiB) start fresh next time
@@ -23,7 +27,10 @@ export function pluginDir(plugin) {
 }
 const assetPath = (plugin, f) => normalizePath(`${pluginDir(plugin)}/${f}`);
 
-/** Resolves to [] when the engine is installed, else the vault paths that are missing or outdated. */
+/**
+ * Resolves to [] when the engine files are there with the right sizes, else the vault paths that are
+ * missing or outdated. Cheap (no reading); the hashes are checked when the engine starts.
+ */
 export async function missingWasmAssets(plugin) {
   const adapter = plugin.app.vault.adapter;
   const missing = [];
@@ -47,11 +54,10 @@ export async function downloadEngine(plugin, progress) {
   const entries = Object.entries(ENGINE.files);
   for (const [i, [file, info]] of entries.entries()) {
     progress?.(i, entries.length, file);
-    const res = await requestUrl({ url: engineUrl(file), method: "GET" });
+    const res = await requestUrl({ url: engineUrl(plugin, file), method: "GET" });
     const data = res.arrayBuffer;
     if (data.byteLength !== info.size) throw new Error(`${file}: expected ${info.size} bytes, got ${data.byteLength}`);
-    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    if (hash !== info.sha256) throw new Error(`${file}: checksum mismatch, not saved`);
+    if ((await sha256(data)) !== info.sha256) throw new Error(`${file}: checksum mismatch, not saved`);
     await adapter.writeBinary(assetPath(plugin, file), data);
   }
 }
@@ -121,6 +127,17 @@ class WorkerClient {
       adapter.readBinary(assetPath(plugin, WASM_ASSETS.wasm)),
       adapter.readBinary(assetPath(plugin, WASM_ASSETS.lib)),
     ]);
+    // Same sizes but other contents (another engine build, a damaged file): don't run it. The files
+    // are left alone (the folder may be synced to other devices); a new download overwrites them.
+    const outdated = [];
+    for (const [file, data] of [[WASM_ASSETS.wasm, wasm], [WASM_ASSETS.lib, lib]]) {
+      if ((await sha256(data)) !== ENGINE.files[file].sha256) outdated.push(file);
+    }
+    if (outdated.length) {
+      const e = new Error(`The installed PDF engine doesn't match this plugin version (${outdated.join(", ")}).`);
+      e.outdatedAssets = true;
+      throw e;
+    }
     this.worker = spawnWorker();
     let onReady;
     const readyMsg = new Promise((resolve, reject) => { onReady = { resolve, reject }; });

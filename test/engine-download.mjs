@@ -1,6 +1,8 @@
 // Engine download inside an isolated Obsidian: export without the engine asks to download it,
-// a wrong file is rejected, the right one is installed and used, and the settings can remove it.
-// The "GitHub release" is a local HTTP server serving dist/ (npm run build:wasm first).
+// a wrong file is rejected, the right one is installed and used, an installed engine with the
+// right sizes but other contents is not run but downloaded again, and the settings can remove it.
+// The "GitHub release" of the plugin's version is a local HTTP server serving dist/
+// (npm run build:wasm first).
 // Run: OBSIDIAN_HARNESS_TMP=<dir> node test/engine-download.mjs
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -13,12 +15,13 @@ import { launchObsidian } from "./harness.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "..", "dist");
 const engine = JSON.parse(readFileSync(join(here, "..", "wasm", "engine.json"), "utf8"));
+const { version } = JSON.parse(readFileSync(join(here, "..", "manifest.json"), "utf8"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let corrupt = true, requests = [];
 const server = http.createServer((req, res) => {
   requests.push(req.url);
   const f = req.url.split("/").pop();
-  if (!req.url.startsWith(`/${engine.tag}/`) || !engine.files[f]) { res.writeHead(404).end(); return; }
+  if (!req.url.startsWith(`/${version}/`) || !engine.files[f]) { res.writeHead(404).end(); return; }
   const data = readFileSync(join(dist, f));
   if (corrupt && f === "chordpro-lib.tar") data[1000] ^= 1;
   res.writeHead(200, { "content-type": "application/octet-stream", "content-length": data.length }).end(data);
@@ -33,7 +36,8 @@ const pdir = join(vault, ".obsidian", "plugins", "chordpro-songs");
 const ob = await launchObsidian({ vaultDir: vault, pluginId: "chordpro-songs", pluginDir: dist });
 let failed = false;
 try {
-  await ob.js(`window.chordproEngineBaseUrl = ${JSON.stringify(base)}; app.plugins.plugins["chordpro-songs"].settings.pdfEngine = "wasm"; app.plugins.plugins["chordpro-songs"].settings.openPdf = false`);
+  const setup = () => ob.js(`window.chordproEngineBaseUrl = ${JSON.stringify(base)}; app.plugins.plugins["chordpro-songs"].settings.pdfEngine = "wasm"; app.plugins.plugins["chordpro-songs"].settings.openPdf = false`);
+  await setup();
   await ob.js(`app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath("songs/amazing-grace.cho"))`);
   await ob.waitFor(`!!document.querySelector(".cp-chord")`, "song open");
   const exportSong = () => ob.js(`app.commands.executeCommandById("chordpro-songs:export-pdf")`);
@@ -66,7 +70,24 @@ try {
   await ob.waitFor(() => existsSync(join(vault, "pdf", "amazing-grace.pdf")), "pdf exported", 120000);
   assert.equal(readFileSync(join(vault, "pdf", "amazing-grace.pdf")).subarray(0, 4).toString(), "%PDF");
   for (const [f, info] of Object.entries(engine.files)) assert.equal(statSync(join(pdir, f)).size, info.size, f);
+  assert.ok(requests.every((u) => u.startsWith(`/${version}/`)), "downloads come from the plugin version's release");
   console.log("✓ download verified, installed, PDF exported", requests);
+
+  // 3b. installed file with the right size but other contents (another engine build): not run,
+  //     the export asks again, explains why, and the new download replaces it
+  const tar = join(pdir, "chordpro-lib.tar");
+  const bad = readFileSync(tar); bad[1000] ^= 1; writeFileSync(tar, bad);
+  await ob.js(`(async () => { await app.plugins.disablePlugin("chordpro-songs"); await app.plugins.enablePlugin("chordpro-songs"); })()`); // stops the running engine
+  await setup();
+  rmSync(join(vault, "pdf", "amazing-grace.pdf"));
+  const before = requests.length;
+  await exportSong();
+  await ob.waitFor(async () => (await modalText()).includes("doesn't match this plugin version"), "outdated engine question", 60000);
+  await clickModal("Download");
+  await ob.waitFor(() => existsSync(join(vault, "pdf", "amazing-grace.pdf")), "pdf exported after re-download", 120000);
+  assert.equal(requests.length, before + 2, "both files downloaded again");
+  assert.ok(!readFileSync(tar).equals(bad), "outdated file replaced");
+  console.log("✓ outdated engine (same size, other hash) not run; downloaded again and used");
 
   // 4. installed: export doesn't ask again; settings offer "Remove"
   const n = requests.length;

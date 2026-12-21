@@ -53,16 +53,24 @@ async function chooseEngine(plugin) {
   if (want === "auto" && Platform.isDesktopApp && localVault && (await nativeWorks(cmd))) return "native";
   const missing = await missingWasmAssets(plugin);
   if (!missing.length) return "wasm";
+  await askAndInstallEngine(plugin, false);
+  return "wasm";
+}
+
+/** Ask before downloading the built-in engine (`outdated`: the installed one doesn't match), then install it. */
+async function askAndInstallEngine(plugin, outdated) {
+  const want = plugin.settings.pdfEngine || "auto";
+  const cmd = plugin.settings.chordproPath || "chordpro";
   const ok = await confirmDialog(plugin.app, {
     title: "Download the PDF engine?",
-    text: `PDF export runs ChordPro ${ENGINE_INFO.chordpro} inside Obsidian. Its files (${mb(engineDownloadSize())}) ` +
+    text: (outdated ? `The PDF engine in the plugin folder doesn't match this plugin version. ` : "") +
+      `PDF export runs ChordPro ${ENGINE_INFO.chordpro} inside Obsidian. Its files (${mb(engineDownloadSize())}) ` +
       `are downloaded once from the plugin's GitHub releases and stored in the plugin folder.` +
-      (want === "auto" && Platform.isDesktopApp ? ` Alternatively, install ChordPro and set "ChordPro command" in the settings (no "${cmd}" found).` : ""),
+      (!outdated && want === "auto" && Platform.isDesktopApp ? ` Alternatively, install ChordPro and set "ChordPro command" in the settings (no "${cmd}" found).` : ""),
     cta: "Download",
   });
   if (!ok) { const e = new Error("cancelled"); e.cancelled = true; throw e; }
   await installEngine(plugin);
-  return "wasm";
 }
 
 const mb = (n) => `${Math.round(n / 1048576)} MB`;
@@ -100,7 +108,14 @@ export async function exportPdf(plugin, files, name) {
     else {
       const songs = await Promise.all(files.map(async (f) => ({ name: f.name, text: await app.vault.read(f) })));
       const config = cfg instanceof TFile ? await app.vault.read(cfg) : null;
-      const r = await renderPdfWasm(plugin, songs, config);
+      let r;
+      try {
+        r = await renderPdfWasm(plugin, songs, config);
+      } catch (e) {
+        if (!e.outdatedAssets) throw e;
+        await askAndInstallEngine(plugin, true);
+        r = await renderPdfWasm(plugin, songs, config);
+      }
       if (r.log.trim()) console.debug(`ChordPro (wasm, ${Math.round(r.ms)} ms):\n${r.log}`);
       const existing = app.vault.getAbstractFileByPath(outRel);
       if (existing instanceof TFile) { await app.vault.modifyBinary(existing, r.pdf); pdf = existing; }

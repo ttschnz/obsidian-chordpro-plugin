@@ -33,17 +33,18 @@ jobs:
                   test "$(jq -r .version manifest.json)" = "$tag" || { echo "manifest.json version is not $tag"; exit 1; }
                   test "$(jq -r .version package.json)" = "$tag" || { echo "package.json version is not $tag"; exit 1; }
 
-            # The plugin downloads the PDF engine from the release named in wasm/engine.json;
-            # it has to exist before a plugin version that points at it goes out.
-            - name: Check that the PDF engine release exists
-              env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            # The PDF engine is built here from pinned sources (flake.lock pins ChordPro, package-lock.json
+            # zeroperl) and attached to this release, where the plugin downloads it. It must be exactly
+            # the engine described in wasm/engine.json, whose hashes are bundled into main.js.
+            - uses: cachix/install-nix-action@v31
+
+            - name: Build PDF engine
+              run: nix develop --command npm run build:wasm
+
+            - name: Check that the PDF engine matches wasm/engine.json
               run: |
-                  engine="$(jq -r .tag wasm/engine.json)"
-                  for f in zeroperl.wasm chordpro-lib.tar; do
-                    gh release view "$engine" --json assets --jq '.assets[].name' | grep -qx "$f" \
-                      || { echo "release $engine has no $f: run npm run build:wasm && npm run publish:engine"; exit 1; }
-                  done
+                  git diff --exit-code wasm/engine.json \
+                    || { echo "::error::The engine built here differs from wasm/engine.json: run nix develop -c npm run build:wasm and commit wasm/engine.json"; exit 1; }
 
             - name: Attest build provenance
               uses: actions/attest@v4
@@ -51,6 +52,8 @@ jobs:
                   subject-path: |
                       dist/main.js
                       dist/styles.css
+                      dist/zeroperl.wasm
+                      dist/chordpro-lib.tar
 
             - name: Create release
               env:
@@ -60,8 +63,19 @@ jobs:
                   # release notes: the "## <version>" section of CHANGELOG.md
                   awk -v v="## $tag" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
                   test -s notes.md || { echo "CHANGELOG.md has no \"## $tag\" section"; exit 1; }
+                  {
+                    echo
+                    echo "### PDF engine"
+                    echo
+                    echo "\`zeroperl.wasm\` and \`chordpro-lib.tar\` are the built-in PDF engine: ChordPro $(jq -r .chordpro wasm/engine.json) running in zeroperl $(jq -r .zeroperl wasm/engine.json) (Perl compiled to WebAssembly), built by this workflow from the pinned sources in \`flake.lock\` and \`package-lock.json\`. Obsidian doesn't install them; the plugin downloads them from this release the first time you export a PDF with the built-in engine, after asking you, and checks them against these SHA-256 hashes:"
+                    echo
+                    jq -r '.files | to_entries[] | "- `\(.key)`: \(.value.size) bytes, `\(.value.sha256)`"' wasm/engine.json
+                    echo
+                    echo "License texts of everything inside are in \`licenses/\` in \`chordpro-lib.tar\`; see THIRD_PARTY_NOTICES.md."
+                  } >> notes.md
                   gh release create "$tag" \
                     --title="$tag" \
                     --notes-file notes.md \
                     --draft \
-                    dist/main.js dist/manifest.json dist/styles.css
+                    dist/main.js dist/manifest.json dist/styles.css \
+                    dist/zeroperl.wasm dist/chordpro-lib.tar

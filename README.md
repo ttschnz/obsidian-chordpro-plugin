@@ -66,8 +66,8 @@ The PDF is rendered by [ChordPro](https://www.chordpro.org), so it looks exactly
 
 - **Installed `chordpro`** (desktop only): if the `chordpro` program is installed, the plugin runs it. Nothing is downloaded.
 - **Built-in engine** (desktop, tablet and phone): ChordPro running inside Obsidian on Perl compiled to WebAssembly ([zeroperl](https://github.com/6over3/zeroperl)).
-  - **Download:** it is about 27 MB, too big to ship with the plugin. The first time you export with it, the plugin asks before downloading it from this repository's [GitHub releases](https://github.com/ttschnz/obsidian-chordpro-plugin/releases) into its plugin folder.
-  - **Check:** each file is checked against its SHA-256 before it is saved.
+  - **Download:** it is about 27 MB, too big for Obsidian to install with the plugin. It is attached to each [GitHub release](https://github.com/ttschnz/obsidian-chordpro-plugin/releases), and the first time you export with it, the plugin asks before downloading it from the release of its own version into its plugin folder. Updates that keep the same engine download nothing.
+  - **Check:** each file is checked against its SHA-256 before it is saved, and again each time the engine starts. An engine that doesn't match the plugin version isn't run; the plugin offers to download the matching one.
   - **Manage:** **Settings → ChordPro Songs → Built-in engine** shows whether it is installed and lets you download or remove it.
   - **Syncing:** if you sync your vault with Obsidian Sync, note that files over 5 MB are not synced on the Standard plan, so download the engine on each device.
 
@@ -122,7 +122,7 @@ The plugin is plain JavaScript (ES modules), bundled with esbuild:
 | `src/source-editor.js` | The CodeMirror source editor |
 | `src/modals.js` | New song, find song, confirm dialogs |
 | `src/pdf*.js` | PDF export (native `chordpro` and the built-in engine) |
-| `wasm/` | Builds and publishes the built-in engine, see [wasm/README.md](wasm/README.md) |
+| `wasm/` | Builds the built-in engine, see [wasm/README.md](wasm/README.md) |
 
 End-to-end tests run the plugin in a real, isolated Obsidian (Linux, needs `obsidian` and `Xvfb`). They never touch your own vaults or Obsidian settings:
 
@@ -134,12 +134,10 @@ npm run test:pdf                                     # built-in engine vs native
 
 ### Releasing
 
-1. If the engine changed (a new ChordPro or zeroperl version, or a change in `wasm/`):
-   1. Run `npm run build:wasm`. This needs `chordpro` installed and updates `wasm/engine.json`.
-   2. Run `npm run publish:engine`. This creates the engine release with the GitHub CLI.
-   3. Commit `wasm/engine.json`.
-2. Run `npm version patch` (or `minor`/`major`). This updates `package.json`, `manifest.json` and `versions.json` and creates the tag.
-3. Push with `git push --follow-tags`. The release workflow builds and tests, checks that the engine release exists, and drafts the release with `main.js`, `manifest.json` and `styles.css`. Publish the draft on GitHub.
+1. If the engine changed (a new ChordPro via `nix flake update`, a new zeroperl, or a change in `wasm/`), run `nix develop -c npm run build:wasm` and commit `wasm/engine.json` (and `flake.lock`). The "PDF engine is reproducible" workflow checks on every push that CI builds the same engine.
+2. Add a `## <version>` section to `CHANGELOG.md`; it becomes the release notes.
+3. Run `npm version patch` (or `minor`/`major`). This updates `package.json`, `manifest.json` and `versions.json` and creates the tag.
+4. Push with `git push --follow-tags`. The release workflow builds and tests the plugin, builds the PDF engine from the pinned sources and checks it against `wasm/engine.json`, attests all files, and drafts the release with `main.js`, `manifest.json`, `styles.css`, `zeroperl.wasm` and `chordpro-lib.tar`. Publish the draft on GitHub.
 
 ## License
 
