@@ -26,7 +26,7 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 
 ## Usage
 
-- **Open a song**: click a `.cho` file, or use the **Find song** ribbon button or command, which searches titles and file names.
+- **Open a song**: click a `.cho` file, or find it by file name with Obsidian's quick switcher (**Ctrl/Cmd+O**), which lists song files like notes.
 - **New song**: right-click a folder → **New song**, or run the command **New song**.
 - **Chord editing**:
   - Click a letter to add a chord there. Double-click a chord to rename it.
@@ -56,32 +56,28 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
     | Swipe | Page |
     | Tap the left third / elsewhere | One column back / forward |
 
-- **Commands** (all can get hotkeys): new song, find song, toggle reading view, toggle source, transpose the reading view up, down or back to the original key, toggle chord tones, toggle German note names, toggle fullscreen, export song as PDF.
+- **Commands** (all can get hotkeys): new song, toggle reading view, toggle source, transpose the reading view up, down or back to the original key, toggle chord tones, toggle German note names, toggle fullscreen, export song as PDF.
 
 ## PDF export
 
 Right-click a song → **Export as PDF**, or a folder → **Export songs as PDF songbook**, or run the command **Export song as PDF**. The PDF goes into the folder set in the settings (default `pdf/`) and opens in a new tab.
 
-The PDF is rendered by [ChordPro](https://www.chordpro.org), so it looks exactly like the output of the `chordpro` command. You can use your own ChordPro config file (JSON) by setting its vault path in the settings. There are two engines:
+The PDF is rendered by [ChordPro](https://www.chordpro.org) 6, so it looks exactly like the output of the `chordpro` command. You can use your own ChordPro config file (JSON) by setting its vault path in the settings.
 
-- **Installed `chordpro`** (desktop only): if the `chordpro` program is installed, the plugin runs it. Nothing is downloaded.
-- **Built-in engine** (desktop, tablet and phone): ChordPro running inside Obsidian on Perl compiled to WebAssembly ([zeroperl](https://github.com/6over3/zeroperl)).
-  - **Download:** it is about 27 MB, too big for Obsidian to install with the plugin. It is attached to each [GitHub release](https://github.com/ttschnz/obsidian-chordpro-plugin/releases), and the first time you export with it, the plugin asks before downloading it from the release of its own version into its plugin folder. Updates that keep the same engine download nothing.
-  - **Check:** each file is checked against its SHA-256 before it is saved, and again each time the engine starts. An engine that doesn't match the plugin version isn't run; the plugin offers to download the matching one.
-  - **Manage:** **Settings → ChordPro Songs → Built-in engine** shows whether it is installed and lets you download or remove it.
-  - **Syncing:** if you sync your vault with Obsidian Sync, note that files over 5 MB are not synced on the Standard plan, so download the engine on each device.
+ChordPro runs inside Obsidian, on desktop, tablet and phone alike, on Perl compiled to WebAssembly ([zeroperl](https://github.com/6over3/zeroperl)). The plugin never starts other programs, so you don't need ChordPro installed.
 
-The **Engine** setting picks one: **Automatic** uses the installed `chordpro` on desktop if there is one, and the built-in engine otherwise.
+- **Download:** the engine is about 27 MB, too big for Obsidian to install with the plugin. It is attached to each [GitHub release](https://github.com/ttschnz/obsidian-chordpro-plugin/releases), and the first time you export a PDF, the plugin asks before downloading it from the release of its own version into its plugin folder. Updates that keep the same engine download nothing.
+- **Check:** each file is checked against its SHA-256 before it is saved, and again each time the engine starts. An engine that doesn't match the plugin version isn't run; the plugin offers to download the matching one.
+- **Manage:** **Settings → ChordPro Songs → Built-in engine** shows whether it is installed and lets you download or remove it.
+- **Syncing:** if you sync your vault with Obsidian Sync, note that files over 5 MB are not synced on the Standard plan, so download the engine on each device.
 
 ### Network use
 
 The plugin only goes online to download the built-in PDF engine: two files from `github.com/ttschnz/obsidian-chordpro-plugin/releases`. That happens only after you confirm it in a dialog or press **Download** in the settings. Nothing about your vault or your songs is sent anywhere, and there is no telemetry.
 
-### Programs and files outside the vault
+### Files
 
-On desktop, when the **Engine** setting picks the installed `chordpro` (the default **Automatic** does if one is found), the plugin runs that program: the one on your `PATH`, or the path set in **ChordPro command**. It passes the song files, the config file from your vault and the output path inside the PDF folder, so the plugin itself reads and writes only files in the vault. ChordPro may also read its own config files from your home folder (for example `~/.config/chordpro/`), as it does when you run it yourself. The built-in engine and everything else in the plugin work only with files inside the vault and the plugin's own folder.
-
-For **Find song**, which lists your songs by title, the plugin lists the vault's files, keeps only the song files (`.cho`, `.chordpro`, `.chopro`, `.crd`) and reads their titles; other notes are not read.
+The plugin reads and writes only the songs you open or export, the ChordPro config file you set, the PDFs it writes into the PDF folder, and the engine files in its own plugin folder. It doesn't start other programs and doesn't access anything outside the vault. To suggest folders in **New song**, it lists the vault's folder names.
 
 ## Installation
 
@@ -122,8 +118,8 @@ The plugin is written in strict TypeScript and bundled with esbuild. Development
 | `src/chordpro.ts` | ChordPro parser and serializer, chord editing operations, text import |
 | `src/theory.ts` | Chord tones, keys, key signatures, transposition |
 | `src/source-editor.ts` | The CodeMirror source editor |
-| `src/modals.ts` | New song, find song, confirm dialogs |
-| `src/pdf*.ts` | PDF export (native `chordpro` and the built-in engine) |
+| `src/modals.ts` | New song and confirm dialogs |
+| `src/pdf*.ts` | PDF export with the built-in engine |
 | `wasm/` | Builds the built-in engine, see [wasm/README.md](wasm/README.md) |
 
 End-to-end tests run the plugin in a real, isolated Obsidian (Linux, needs `obsidian` and `Xvfb`). They never touch your own vaults or Obsidian settings:
@@ -131,7 +127,7 @@ End-to-end tests run the plugin in a real, isolated Obsidian (Linux, needs `obsi
 ```sh
 OBSIDIAN_HARNESS_TMP=/tmp/cp-test npm run test:e2e   # also: node test/paging.mjs, test/fullscreen.mjs,
                                                      # test/engine-download.mjs, test/e2e-pdf-wasm.mjs
-npm run test:pdf                                     # built-in engine vs native chordpro, PDF by PDF
+npm run test:pdf                                     # built-in engine vs the chordpro program, PDF by PDF (development only)
 ```
 
 ### Releasing

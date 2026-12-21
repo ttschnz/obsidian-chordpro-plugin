@@ -2,10 +2,9 @@ import { Plugin, PluginSettingTab, Setting, TFile, TFolder, Notice, normalizePat
 import type {
   App, SettingDefinitionItem, SettingDropdownControl, SettingSliderControl, SettingTextControl, SettingToggleControl, TAbstractFile,
 } from "obsidian";
-import * as cp from "./chordpro.ts";
 import { ChordProView, VIEW_TYPE, EXTENSIONS } from "./view.ts";
-import { NewSongModal, FindSongModal } from "./modals.ts";
-import { exportPdf, canExportPdf, installEngine, PDF_ENGINES, ExportCancelledError } from "./pdf.ts";
+import { NewSongModal } from "./modals.ts";
+import { exportPdf, canExportPdf, installEngine, ExportCancelledError } from "./pdf.ts";
 import { missingWasmAssets, removeEngine, ENGINE_INFO } from "./pdf-wasm.ts";
 import { loadSettings, isSettingKey, setSetting } from "./settings.ts";
 import type { ChordProSettings, SettingKey } from "./settings.ts";
@@ -13,8 +12,6 @@ import { errorMessage } from "./util.ts";
 
 export default class ChordProPlugin extends Plugin {
   override settings: ChordProSettings = loadSettings(null);
-  /** song path -> title, for the song finder */
-  titles = new Map<string, string>();
   /** the chord added last, offered when adding the next one */
   lastChord = "";
 
@@ -26,19 +23,12 @@ export default class ChordProPlugin extends Plugin {
       try { this.registerExtensions([ext], VIEW_TYPE); } catch (e) { console.debug(`ChordPro: .${ext} already registered`, e); }
     }
 
-    this.addRibbonIcon("music", "Find song", () => new FindSongModal(this.app, this).open());
     this.addSettingTab(new ChordProSettingTab(this.app, this));
     this.addCommands();
     this.registerMenus();
 
-    // keep a title index for the song finder, and per-song view settings across renames
-    this.app.workspace.onLayoutReady(() => { void this.indexTitles(); });
-    this.registerEvent(this.app.vault.on("modify", (f) => { void this.indexFile(f); }));
-    this.registerEvent(this.app.vault.on("create", (f) => { void this.indexFile(f); }));
-    this.registerEvent(this.app.vault.on("delete", (f) => this.titles.delete(f.path)));
+    // keep per-song view settings across renames
     this.registerEvent(this.app.vault.on("rename", (f, old) => {
-      this.titles.delete(old);
-      void this.indexFile(f);
       const t = this.settings.viewTranspose;
       if (old in t) { t[f.path] = t[old]; delete t[old]; void this.saveSettings(); }
     }));
@@ -49,14 +39,6 @@ export default class ChordProPlugin extends Plugin {
   // ------------------------------------------------------------- helpers
 
   isSong(f: TAbstractFile | null): f is TFile { return f instanceof TFile && EXTENSIONS.includes(f.extension); }
-  songFiles(): TFile[] { return this.app.vault.getFiles().filter((f) => this.isSong(f)); }
-
-  async indexFile(f: TAbstractFile): Promise<void> {
-    if (!this.isSong(f)) return;
-    const doc = cp.parse(await this.app.vault.cachedRead(f));
-    this.titles.set(f.path, cp.titleOf(doc) || f.basename);
-  }
-  async indexTitles(): Promise<void> { for (const f of this.songFiles()) await this.indexFile(f); }
 
   activeSongView(): ChordProView | null {
     const v = this.app.workspace.getActiveViewOfType(ChordProView);
@@ -96,7 +78,6 @@ export default class ChordProPlugin extends Plugin {
     };
     const toggle = (key: "tones" | "german") => () => { this.settings[key] = !this.settings[key]; void this.saveSettings(); this.refreshViews(); };
     this.addCommand({ id: "new-song", name: "New song", callback: () => new NewSongModal(this.app, this).open() });
-    this.addCommand({ id: "find-song", name: "Find song", callback: () => new FindSongModal(this.app, this).open() });
     this.addCommand({ id: "toggle-reading", name: "Toggle reading view / editing", checkCallback: withView((v) => v.toggleReading()) });
     this.addCommand({ id: "toggle-source", name: "Toggle source / chord editing", checkCallback: withView((v) => v.toggleSource(), (v) => v.mode !== "view") });
     this.addCommand({ id: "view-up", name: "Reading view: show a semitone higher", checkCallback: withView((v) => { void v.setViewOffset(v.viewOffset() + 1); }, (v) => v.mode === "view") });
@@ -162,8 +143,6 @@ class ChordProSettingTab extends PluginSettingTab {
       heading: "PDF export",
       rows: [
         { name: "Built-in engine", render: (setting) => this.engineRow(setting) },
-        { name: "Engine", desc: "Automatic uses the chordpro program on desktop if it is installed, and the built-in engine otherwise.", control: { type: "dropdown", key: "pdfEngine", options: PDF_ENGINES } },
-        { name: "ChordPro command", desc: "The chordpro program on desktop: a name on the PATH or a full path.", control: { type: "text", key: "chordproPath" } },
         { name: "ChordPro config", desc: "Vault path of a ChordPro config file (JSON). Empty: ChordPro's defaults.", control: { type: "text", key: "configPath" } },
         { name: "PDF folder", desc: "Vault folder for exported PDFs.", control: { type: "text", key: "pdfFolder" } },
         { name: "Open PDF after export", control: { type: "toggle", key: "openPdf" } },

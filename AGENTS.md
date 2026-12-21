@@ -32,8 +32,8 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 | `src/chordpro.ts` | Parser and serializer, chord edit operations, plain-text import. **The round trip must be lossless**: `serialize(parse(text)) === text` |
 | `src/theory.ts` | Chord tones, keys, key signatures, transposition |
 | `src/source-editor.ts` | CodeMirror 6 source editor |
-| `src/modals.ts` | New song, find song, confirm dialog |
-| `src/pdf.ts` | PDF export: chooses the engine (native `chordpro` or built-in) and asks before downloading |
+| `src/modals.ts` | New song, confirm dialog |
+| `src/pdf.ts` | PDF export with the built-in engine; asks before downloading it |
 | `src/pdf-wasm*.ts`, `src/pdf-worker.ts`, `src/pdf-protocol.ts` | Built-in engine: ChordPro in zeroperl (WebAssembly) in a Web Worker; `pdf-protocol.ts` types and checks the worker messages |
 | `src/util.ts`, `src/env.d.ts` | Small helpers; ambient types (the worker bundle module, `window.require`) |
 | `wasm/` | Builds the engine (`nix develop -c npm run build:wasm`); see `wasm/README.md`. `wasm/engine.json` is generated and committed, and CI checks that it builds the same engine |
@@ -42,7 +42,7 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 ## Rules
 
 - **Mobile:**
-  - No top-level Node or Electron imports. Use `window.require("child_process")` lazily, only on desktop (`Platform.isDesktopApp`), as `src/pdf.ts` does.
+  - No Node or Electron APIs at all (the plugin starts no programs; PDF export runs ChordPro in WebAssembly).
   - File access goes through the vault adapter.
 - **Network:**
   - The only network access is the engine download in `src/pdf-wasm.ts`. It happens only after the user confirms, and it is disclosed in the README under "Network use".

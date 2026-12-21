@@ -43,6 +43,6 @@ The Perl modules ChordPro needs, unmodified copies of the files from their distr
 
 ChordPro's own LICENSE file grants the Artistic License 2.0. Some of its module headers, and its CPAN metadata, say "the same terms as Perl itself" instead. The ChordPro files in the engine are unmodified copies from the 6.050.7 distribution. They run unchanged; the `Object::Pad` shim translates the class syntax when the files are loaded, because zeroperl cannot load the compiled `Object::Pad` extension. ChordPro is not part of this project, and this project is not affiliated with it. The full source of every component is available from the links above.
 
-## Not shipped
+## Development only
 
-If you use the **Installed chordpro program** engine on desktop, the plugin runs the `chordpro` program you installed yourself. That program is not distributed with the plugin.
+`npm run test:pdf` compares the engine's PDFs with those of a `chordpro` program installed on the development machine. The plugin itself never runs that program.

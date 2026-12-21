@@ -1,5 +1,5 @@
-import { Modal, Setting, FuzzySuggestModal, TFolder, normalizePath, Notice } from "obsidian";
-import type { App, TFile, TextComponent } from "obsidian";
+import { Modal, Setting, TFolder, normalizePath, Notice } from "obsidian";
+import type { App, TextComponent } from "obsidian";
 import * as cp from "./chordpro.ts";
 import { EXTENSIONS } from "./view.ts";
 import { errorMessage } from "./util.ts";
@@ -42,7 +42,7 @@ export class NewSongModal extends Modal {
       t.setValue(this.folder);
       t.inputEl.setAttr("list", "cp-folders");
       const dl = contentEl.createEl("datalist", { attr: { id: "cp-folders" } });
-      for (const f of this.app.vault.getAllLoadedFiles()) if (f instanceof TFolder && !f.isRoot()) dl.createEl("option", { value: f.path });
+      for (const path of folderPaths(this.app.vault.getRoot())) dl.createEl("option", { value: path });
       t.onChange((v) => { this.folder = v.trim(); this.update(); });
     });
     new Setting(contentEl).setName("File name").addText((t) => {
@@ -101,19 +101,6 @@ export class NewSongModal extends Modal {
   override onClose(): void { this.contentEl.empty(); }
 }
 
-/** Quick switcher over all songs, matching titles and file names. */
-export class FindSongModal extends FuzzySuggestModal<TFile> {
-  plugin: ChordProPlugin;
-  constructor(app: App, plugin: ChordProPlugin) {
-    super(app);
-    this.plugin = plugin;
-    this.setPlaceholder("Find a song by title or file name…");
-  }
-  getItems(): TFile[] { return this.plugin.songFiles(); }
-  getItemText(f: TFile): string { return `${this.plugin.titles.get(f.path) ?? f.basename}  ·  ${f.path}`; }
-  onChooseItem(f: TFile): void { void this.app.workspace.getLeaf(false).openFile(f); }
-}
-
 export interface ConfirmOptions {
   title: string;
   text: string;
@@ -134,4 +121,13 @@ export function confirmDialog(app: App, { title, text, cta = "OK" }: ConfirmOpti
     m.onClose = () => resolve(answer);
     m.open();
   });
+}
+
+/** Paths of all folders below `folder` (folders only: no file is looked at). */
+function folderPaths(folder: TFolder): string[] {
+  const out: string[] = [];
+  for (const child of folder.children) {
+    if (child instanceof TFolder) out.push(child.path, ...folderPaths(child));
+  }
+  return out;
 }

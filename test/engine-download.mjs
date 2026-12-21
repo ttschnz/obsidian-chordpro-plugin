@@ -37,7 +37,7 @@ const pdir = join(vault, ".obsidian", "plugins", "chordpro-songs");
 const ob = await launchObsidian({ vaultDir: vault, pluginId: "chordpro-songs", pluginDir: dist });
 let failed = false;
 try {
-  const setup = () => ob.js(`window.chordproEngineBaseUrl = ${JSON.stringify(base)}; app.plugins.plugins["chordpro-songs"].settings.pdfEngine = "wasm"; app.plugins.plugins["chordpro-songs"].settings.openPdf = false`);
+  const setup = () => ob.js(`window.chordproEngineBaseUrl = ${JSON.stringify(base)}; app.plugins.plugins["chordpro-songs"].settings.openPdf = false`);
   await setup();
   await ob.js(`app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath("songs/amazing-grace.cho"))`);
   await ob.waitFor(`!!document.querySelector(".cp-chord")`, "song open");
@@ -102,7 +102,7 @@ try {
   // then not called), from display() before. The "Built-in engine" row offers "Remove".
   const TAB = `app.setting.pluginTabs.find((t) => t.id === "chordpro-songs")`;
   const ROWS = ["Open songs in", "Folder for new songs", "Columns", "Chord tones", "German note names", "Reading view text size",
-    "Editing text size", "Reading view transpositions", "PDF export", "Built-in engine", "Engine", "ChordPro command", "ChordPro config",
+    "Editing text size", "Reading view transpositions", "PDF export", "Built-in engine", "ChordPro config",
     "PDF folder", "Open PDF after export"];
   const rowNames = () => ob.js(`[...${TAB}.containerEl.querySelectorAll(".setting-item")].map((e) => e.querySelector(".setting-item-name")?.textContent ?? "")`);
   const heading = () => ob.js(`[...${TAB}.containerEl.querySelectorAll(".setting-item-heading")].map((e) => e.textContent).join("|")`);

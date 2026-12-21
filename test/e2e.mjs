@@ -170,13 +170,15 @@ try {
   await waitFor(() => js(`app.workspace.getActiveFile()?.name === "03_Test Lied.cho" && app.workspace.activeLeaf.view.mode === "edit"`), "new song opened in edit mode");
   console.log("✓ new song");
 
-  // ---- PDF export (desktop)
-  if (await js(`!!app.commands.findCommand("chordpro-songs:export-pdf")`)) {
+  // ---- PDF export (desktop), with the built-in engine from dist/ (npm run build:wasm)
+  const engineFiles = ["zeroperl.wasm", "chordpro-lib.tar"];
+  if (engineFiles.every((f) => existsSync(join(here, "..", "dist", f)))) {
+    for (const f of engineFiles) cpSync(join(here, "..", "dist", f), join(vault, ".obsidian", "plugins", "chordpro-songs", f));
     await js(`app.commands.executeCommandById("chordpro-songs:export-pdf")`);
     await waitFor(() => existsSync(join(vault, "pdf", "03_Test Lied.pdf")), "pdf exported", 30000);
     assert.ok(readFileSync(join(vault, "pdf", "03_Test Lied.pdf")).subarray(0, 4).toString() === "%PDF");
     console.log("✓ PDF export");
-  }
+  } else console.log("(engine not built, PDF export skipped: npm run build:wasm)");
 
   // ---- phone layout (emulated)
   await js(`app.emulateMobile(true)`).catch(() => {}); // reloads the window

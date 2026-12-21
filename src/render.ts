@@ -29,11 +29,10 @@ const META = ["subtitle", "artist", "author", "composer", "lyricist", "key", "ca
   "copyright", "album", "year", "duration"];
 
 function el<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement | null, tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] {
-  const e = activeDocument.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  parent?.append(e);
-  return e;
+  const o: DomElementInfo = {};
+  if (cls) o.cls = cls;
+  if (text != null) o.text = text;
+  return parent ? parent.createEl(tag, o) : createEl(tag, o);
 }
 
 /** Notes of a chord as a small element (bass of slash chords marked), or null. */

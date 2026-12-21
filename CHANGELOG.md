@@ -4,6 +4,12 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
+- PDF export always uses the built-in engine; the plugin no longer runs an installed `chordpro` program
+  (no shell execution). The **Engine** and **ChordPro command** settings are gone.
+- **Find song** (ribbon button and command) is gone, so the plugin no longer lists the vault's files:
+  Obsidian's quick switcher already finds song files by name.
+- Song rendering uses Obsidian's `createEl` helpers.
+
 ## 0.1.1
 
 - The PDF engine is built by the release workflow from pinned sources (`flake.lock`, `package-lock.json`)

@@ -37,7 +37,7 @@ try {
   nativePages = pages(fs.readFileSync(out));
 } catch { console.log("(native chordpro unavailable: page count not compared)"); }
 
-function makeVault({ engine, withAssets }) {
+function makeVault({ legacy, withAssets }) {
   const vault = fs.mkdtempSync(path.join(tmpRoot, "pdf-vault-"));
   fs.mkdirSync(path.join(vault, "songs"), { recursive: true });
   fs.copyFileSync(path.join(fixtures, "a5-german.json"), path.join(vault, "a5-german.json"));
@@ -45,7 +45,7 @@ function makeVault({ engine, withAssets }) {
   const pdir = path.join(vault, ".obsidian", "plugins", "chordpro-songs");
   fs.mkdirSync(pdir, { recursive: true });
   if (withAssets) for (const f of ASSETS) fs.copyFileSync(path.join(dist, f), path.join(pdir, f));
-  fs.writeFileSync(path.join(pdir, "data.json"), JSON.stringify({ songsFolder: "songs", configPath: "a5-german.json", pdfFolder: "pdf", openPdf: true, pdfEngine: engine }));
+  fs.writeFileSync(path.join(pdir, "data.json"), JSON.stringify({ songsFolder: "songs", configPath: "a5-german.json", pdfFolder: "pdf", openPdf: true, ...legacy }));
   return vault;
 }
 
@@ -71,13 +71,11 @@ const EXPORT = (name) => `(async () => {
     isMobile: app.isMobile };
 })()`;
 
-async function run(label, { mobile, engine, withAssets = true, expectOk = true, producer = "wasi" }) {
+async function run(label, { mobile, legacy = {}, withAssets = true, expectOk = true }) {
   console.log(`\n${label}`);
-  const vault = makeVault({ engine, withAssets });
+  const vault = makeVault({ legacy, withAssets });
   const ob = await launchObsidian({ vaultDir: vault, pluginId: "chordpro-songs", pluginDir: dist, mobile, tmpRoot: path.join(tmpRoot, "harness") });
   try {
-    const engineSetting = await ob.js(`app.plugins.plugins["chordpro-songs"].settings.pdfEngine`);
-    ok(engineSetting === engine, `pdfEngine setting = ${engineSetting}`);
     const first = await ob.js(EXPORT("book"));
     if (shots) await ob.screenshot(path.join(shots, `${label.replace(/\W+/g, "-")}.png`));
     const file = path.join(vault, "pdf", "book.pdf");
@@ -85,7 +83,7 @@ async function run(label, { mobile, engine, withAssets = true, expectOk = true, 
       ok(first.exists && fs.existsSync(file), `pdf/book.pdf written (${first.size} bytes) in ${first.ms.toFixed(0)} ms (isMobile=${first.isMobile})`);
       const buf = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(0);
       const prod = buf.toString("latin1").match(/PDF::API2 [\d.]+ \\\((\w+)\\\)/)?.[1];
-      ok(buf.subarray(0, 5).toString() === "%PDF-" && prod === producer, `PDF produced by the ${producer === "wasi" ? "wasm" : "native"} engine (Producer: PDF::API2 (${prod}))`);
+      ok(buf.subarray(0, 5).toString() === "%PDF-" && prod === "wasi", `PDF produced by the built-in engine (Producer: PDF::API2 (${prod}))`);
       if (nativePages != null) ok(pages(buf) === nativePages, `page count ${pages(buf)} = native ${nativePages}`);
       ok(first.notices.some((n) => /Rendering PDF…/.test(n)), `"Rendering PDF…" notice shown (${first.notices.map((n) => JSON.stringify(n.slice(0, 50))).join(", ")})`);
       ok(first.maxGap < 1000, `main thread not frozen while rendering: longest stall ${first.maxGap.toFixed(0)} ms`);
@@ -107,11 +105,11 @@ async function run(label, { mobile, engine, withAssets = true, expectOk = true, 
   }
 }
 
-await run("desktop, pdfEngine=wasm", { mobile: false, engine: "wasm" });
-await run("mobile emulation (phone), pdfEngine=wasm", { mobile: "phone", engine: "wasm" });
-// Mobile *emulation* still runs in Electron (Platform.isDesktopApp stays true, Node is there), so
-// "auto" legitimately picks native chordpro when it is installed; on a real phone it is wasm.
-await run("mobile emulation (phone), pdfEngine=auto", { mobile: "phone", engine: "auto", producer: nativePages != null ? process.platform : "wasi" });
+await run("desktop", { mobile: false });
+await run("mobile emulation (phone)", { mobile: "phone" });
+// settings saved by 0.1.1 and older chose the installed chordpro program: ignored now, the built-in
+// engine is used even where chordpro is installed (this machine, if nativePages != null)
+await run("desktop, old settings asking for the installed chordpro", { mobile: false, legacy: { pdfEngine: "native", chordproPath: "chordpro" } });
 
 console.log(failures ? `\n${failures} FAILURE(S)` : "\nall passed");
 process.exit(failures ? 1 : 0);

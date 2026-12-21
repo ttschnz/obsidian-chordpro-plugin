@@ -8,10 +8,6 @@ export type SongMode = (typeof SONG_MODES)[number];
 export const CLEFS = ["treble", "bass"] as const;
 export type Clef = (typeof CLEFS)[number];
 
-/** PDF engines: auto (native on desktop if the chordpro program works, else wasm), native, wasm. */
-export const PDF_ENGINE_IDS = ["auto", "native", "wasm"] as const;
-export type PdfEngine = (typeof PDF_ENGINE_IDS)[number];
-
 /** Saved in data.json; the keys and defaults must stay compatible. */
 export interface ChordProSettings {
   /** mode a song opens in */
@@ -32,13 +28,10 @@ export interface ChordProSettings {
   editFontSize: number;
   /** path -> semitones, display-only transposition in reading view */
   viewTranspose: Record<string, number>;
-  /** desktop PDF export */
-  chordproPath: string;
   /** vault path of a ChordPro config (JSON); empty: ChordPro defaults */
   configPath: string;
   pdfFolder: string;
   openPdf: boolean;
-  pdfEngine: PdfEngine;
 }
 
 export type SettingKey = keyof ChordProSettings;
@@ -54,11 +47,9 @@ export const DEFAULT_SETTINGS: Readonly<ChordProSettings> = {
   viewFontSize: 20,
   editFontSize: 18,
   viewTranspose: {},
-  chordproPath: "chordpro",
   configPath: "",
   pdfFolder: "pdf",
   openPdf: true,
-  pdfEngine: "auto",
 };
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -79,11 +70,9 @@ const VALID: { [K in SettingKey]: (v: unknown) => v is ChordProSettings[K] } = {
   viewFontSize: isNumber,
   editFontSize: isNumber,
   viewTranspose: isTranspositions,
-  chordproPath: isString,
   configPath: isString,
   pdfFolder: isString,
   openPdf: isBoolean,
-  pdfEngine: oneOf(PDF_ENGINE_IDS),
 };
 
 export function isSettingKey(key: string): key is SettingKey {
