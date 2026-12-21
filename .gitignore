@@ -11,7 +11,7 @@ node_modules
 # Build output (main.js, manifest.json, styles.css and the PDF engine files).
 # They are uploaded to GitHub releases instead.
 dist
-main.js
+/main.js
 
 # Exclude sourcemaps
 *.map

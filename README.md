@@ -77,6 +77,10 @@ The **Engine** setting picks one: **Automatic** uses the installed `chordpro` on
 
 The plugin only goes online to download the built-in PDF engine: two files from `github.com/ttschnz/obsidian-chordpro-plugin/releases`. That happens only after you confirm it in a dialog or press **Download** in the settings. Nothing about your vault or your songs is sent anywhere, and there is no telemetry.
 
+### Programs and files outside the vault
+
+On desktop, when the **Engine** setting picks the installed `chordpro` (the default **Automatic** does if one is found), the plugin runs that program: the one on your `PATH`, or the path set in **ChordPro command**. It passes the song files, the config file from your vault and the output path inside the PDF folder, so the plugin itself reads and writes only files in the vault. ChordPro may also read its own config files from your home folder (for example `~/.config/chordpro/`), as it does when you run it yourself. The built-in engine and everything else in the plugin work only with files inside the vault and the plugin's own folder.
+
 ## Installation
 
 Until the plugin is in Obsidian's community plugin list, install it manually or with BRAT:

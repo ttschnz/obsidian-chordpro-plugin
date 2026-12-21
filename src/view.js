@@ -108,13 +108,17 @@ export class ChordProView extends TextFileView {
     });
     ro.observe(this.contentEl);
     this.register(() => ro.disconnect());
-    this.registerDomEvent(document, "fullscreenchange", () => {
+    // fired at the element that left fullscreen and bubbles, so it works in pop-out windows too
+    this.registerDomEvent(this.contentEl, "fullscreenchange", () => {
       // left real fullscreen another way (Esc, F11, system back): leave ours too
-      if (this.fullscreen && this.realFullscreen && document.fullscreenElement !== this.contentEl) this.setFullscreen(false);
+      if (this.fullscreen && this.realFullscreen && this.contentEl.doc.fullscreenElement !== this.contentEl) this.setFullscreen(false);
     });
-    this.registerDomEvent(document, "pointerdown", (e) => {
+    // close the chord popover on a click elsewhere; listens on the view's own window document
+    // (main or pop-out) only while the popover is open
+    this.outsidePointer = (e) => {
       if (this.pop && !this.popEl.contains(e.target) && !this.songEl.contains(e.target)) this.closePop();
-    }, true);
+    };
+    this.register(() => this.unlistenOutside());
     this.buildPop();
     this.buildSelBar();
     this.applyMode();
@@ -567,13 +571,13 @@ export class ChordProView extends TextFileView {
     if (this.fullscreen) {
       this.realFullscreen = false;
       try {
-        if (this.contentEl.requestFullscreen && !document.fullscreenElement) {
+        if (this.contentEl.requestFullscreen && !this.contentEl.doc.fullscreenElement) {
           await this.contentEl.requestFullscreen({ navigationUI: "hide" });
-          this.realFullscreen = document.fullscreenElement === this.contentEl;
+          this.realFullscreen = this.contentEl.doc.fullscreenElement === this.contentEl;
         }
       } catch { /* not allowed here (e.g. iPhone): the in-app overlay still covers the window */ }
-    } else if (document.fullscreenElement === this.contentEl) {
-      await document.exitFullscreen().catch(() => {});
+    } else if (this.contentEl.doc.fullscreenElement === this.contentEl) {
+      await this.contentEl.doc.exitFullscreen().catch(() => {});
     }
     this.renderToolbar();
     this.onResize();
@@ -711,8 +715,16 @@ export class ChordProView extends TextFileView {
     this.popInput.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.closePop(); this.contentEl.focus(); } });
   }
 
+  unlistenOutside() {
+    this.outsideDoc?.removeEventListener("pointerdown", this.outsidePointer, true);
+    this.outsideDoc = null;
+  }
+
   openPop(p) {
     this.pop = p;
+    this.unlistenOutside();
+    this.outsideDoc = this.contentEl.doc;
+    this.outsideDoc.addEventListener("pointerdown", this.outsidePointer, true);
     const edit = p.mode === "edit";
     this.popInput.value = edit ? this.line(p.li).chords[p.ci].name : this.plugin.lastChord ?? "";
     this.popOk.setText(edit ? "Change" : "Add");
@@ -731,6 +743,7 @@ export class ChordProView extends TextFileView {
 
   closePop() {
     this.pop = null;
+    this.unlistenOutside();
     this.popEl?.hide();
     this.songEl?.querySelectorAll(".cp-ch.is-target").forEach((e) => e.removeClass("is-target"));
   }
@@ -783,7 +796,7 @@ export class ChordProView extends TextFileView {
   // -------------------------------------------------------- pointer / drag
 
   hitTest(x, y) {
-    let lineEl = document.elementFromPoint(x, y)?.closest?.(".cp-line");
+    let lineEl = this.contentEl.doc.elementFromPoint(x, y)?.closest?.(".cp-line");
     if (lineEl && !this.songEl.contains(lineEl)) lineEl = null;
     if (!lineEl) {
       let best = null;
@@ -828,7 +841,7 @@ export class ChordProView extends TextFileView {
       this.closePop();
       this.selBarEl.hide();
       d.el.addClass("is-dragging");
-      d.ghost = document.body.createDiv({ cls: "cp-ghost", text: this.line(d.li).chords[d.ci].name });
+      d.ghost = this.contentEl.doc.body.createDiv({ cls: "cp-ghost", text: this.line(d.li).chords[d.ci].name });
     }
     d.ghost.style.left = e.clientX + "px";
     d.ghost.style.top = e.clientY + "px";

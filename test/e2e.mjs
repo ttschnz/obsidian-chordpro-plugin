@@ -69,6 +69,12 @@ try {
   p = await rect(`.cp-line[data-li="3"] .cp-ch[data-pos="4"]`);
   await click(p.x, p.y);
   await waitFor(() => js(`getComputedStyle(document.querySelector(".cp-pop")).display !== "none"`), "popover");
+  // a click outside the song and the popover closes it
+  const out = await js(`(() => { const r = document.querySelector(".cp-mode-edit .cp-scroll").getBoundingClientRect(); return { x: r.left + 40, y: r.bottom - 40 }; })()`);
+  await click(out.x, out.y);
+  await waitFor(() => js(`getComputedStyle(document.querySelector(".cp-pop")).display === "none"`), "popover closed by outside click");
+  await click(p.x, p.y);
+  await waitFor(() => js(`getComputedStyle(document.querySelector(".cp-pop")).display !== "none"`), "popover again");
   await js(`document.querySelector(".cp-pop input").value = ""`);
   await cdp("Input.insertText", { text: "Em" });
   await key("Enter");

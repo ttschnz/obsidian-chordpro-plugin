@@ -60,6 +60,20 @@ try {
   assert.equal(s.scrollH, before.scrollH, "back to the normal size");
   console.log("✓ Esc leaves fullscreen");
 
+  // leaving real fullscreen another way (F11, system back) also leaves the view's fullscreen
+  await click(`.cp-toolbar button[aria-label="Fullscreen"]`);
+  s = await st();
+  if (s.real) {
+    await ob.js(`document.exitFullscreen()`);
+    await sleep(500);
+    s = await st();
+    assert.ok(!s.fs && !s.real, "fullscreenchange leaves fullscreen"); assert.notEqual(s.toolbar, "none");
+    console.log("✓ leaving real fullscreen elsewhere leaves fullscreen");
+  } else {
+    await key("Escape");
+    console.log("(no real fullscreen here: fullscreenchange not tested)");
+  }
+
   await ob.js(`app.commands.executeCommandById("chordpro-songs:toggle-fullscreen")`); await sleep(700);
   assert.ok((await st()).fs, "command enters");
   await click(`.cp-fsbar button[aria-label^="Exit fullscreen"]`);
