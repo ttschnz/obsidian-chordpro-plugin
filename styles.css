@@ -33,6 +33,9 @@
 }
 .cp-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 .cp-icon-btn:disabled { opacity: .35; }
+/* the text size between the zoom buttons; click: back to 100% */
+.cp-zoom-reset { font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; min-width: 3.4em; padding: 0 4px; }
+.cp-zoom-reset:disabled { opacity: .6; cursor: default; }
 
 .cp-sig { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .cp-sig svg { display: block; }
@@ -45,6 +48,9 @@
 .cp-scroll { flex: 1; overflow: auto; position: relative; }
 /* paged columns: the plugin turns pages/columns itself (swipe, tap, wheel, keys) */
 .cp-scroll.cp-scroll-paged { overflow: hidden; touch-action: pinch-zoom; overscroll-behavior: contain; }
+/* fullscreen, fitted: the song is scaled and centred with a transform (fitToScreen); nothing to scroll */
+.cp-scroll.cp-scroll-fit { overflow: hidden; }
+.cp-song.cp-fit { transform-origin: 0 0; }
 .cp-endmark { position: absolute; top: 0; width: 1px; height: 1px; pointer-events: none; }
 .cp-source { flex: 1; overflow: hidden; }
 .cp-source .cm-editor { height: 100%; padding: var(--size-4-4); }

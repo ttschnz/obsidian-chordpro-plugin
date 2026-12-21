@@ -90,6 +90,20 @@ try {
   await js(`${V}.setViewOffset(0)`);
   console.log("✓ reading view: clicks inert, transposition display-only");
 
+  // ---- text size: zoom buttons and reset
+  const zoomLabel = () => js(`document.querySelector(".cp-toolbar .cp-zoom-reset")?.textContent`);
+  await js(`app.plugins.plugins["chordpro-songs"].settings.viewFontSize = 20; ${V}.refresh()`);
+  assert.equal(await zoomLabel(), "100%");
+  assert.equal(await js(`document.querySelector(".cp-toolbar .cp-zoom-reset").disabled`), true, "reset off at 100%");
+  await js(`document.querySelector('.cp-toolbar button[aria-label="Larger text"]').click()`);
+  await waitFor(async () => (await zoomLabel()) === "110%", "zoomed in");
+  assert.equal(await js(`getComputedStyle(${V}.songEl).fontSize`), "22px");
+  await js(`document.querySelector(".cp-toolbar .cp-zoom-reset").click()`);
+  await waitFor(async () => (await zoomLabel()) === "100%", "zoom reset");
+  assert.equal(await js(`app.plugins.plugins["chordpro-songs"].settings.viewFontSize`), 20);
+  assert.equal(await js(`getComputedStyle(${V}.songEl).fontSize`), "20px");
+  console.log("✓ text size: zoom and reset");
+
   // ---- edit mode: click a letter to add a chord
   await js(`${V}.setMode("edit")`);
   await waitFor(() => js(`!!document.querySelector(".cp-mode-edit .cp-ch")`), "edit mode");

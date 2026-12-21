@@ -4,6 +4,11 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
+- Reset text size: the reading view's text size shows between the zoom buttons (toolbar and fullscreen
+  bar) as a percentage; click it to go back to 100%. Also the command "Reading view: reset text size".
+- Fullscreen: a song that needs less than the screen is scaled up (at most 3×) and centred instead of
+  sitting in the top left corner. Only transforms: no line wraps differently or moves to another column;
+  columns slide together to close the room after their text. Reading view only.
 - **Search song text** (ribbon button and command): finds songs by words of their lyrics, title or artist,
   ignoring chords, accents and syllable hyphens, and opens the song at the matching line.
   It searches the songs folder (the setting, formerly "Folder for new songs") and its subfolders.

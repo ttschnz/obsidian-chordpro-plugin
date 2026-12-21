@@ -93,6 +93,7 @@ export default class ChordProPlugin extends Plugin {
     this.addCommand({ id: "view-up", name: "Reading view: show a semitone higher", checkCallback: withView((v) => { void v.setViewOffset(v.viewOffset() + 1); }, (v) => v.mode === "view") });
     this.addCommand({ id: "view-down", name: "Reading view: show a semitone lower", checkCallback: withView((v) => { void v.setViewOffset(v.viewOffset() - 1); }, (v) => v.mode === "view") });
     this.addCommand({ id: "view-original", name: "Reading view: show original key", checkCallback: withView((v) => { void v.setViewOffset(0); }, (v) => v.mode === "view") });
+    this.addCommand({ id: "reset-text-size", name: "Reading view: reset text size", checkCallback: withView((v) => { void v.resetFontSize(); }, (v) => v.mode === "view") });
     this.addCommand({ id: "toggle-tones", name: "Toggle chord tones", callback: toggle("tones") });
     this.addCommand({ id: "toggle-fullscreen", name: "Toggle fullscreen", checkCallback: withView((v) => { void v.setFullscreen(!v.fullscreen); }, (v) => v.mode !== "source") });
     this.addCommand({ id: "toggle-german", name: "Toggle German note names", callback: toggle("german") });

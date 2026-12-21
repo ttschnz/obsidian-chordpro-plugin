@@ -10,7 +10,7 @@ import { renderSong } from "./render.ts";
 import type { ChordRef } from "./render.ts";
 import { createSourceEditor } from "./source-editor.ts";
 import type { SourceEditor } from "./source-editor.ts";
-import { SONG_MODES } from "./settings.ts";
+import { SONG_MODES, DEFAULT_SETTINGS } from "./settings.ts";
 import type { Clef, SongMode } from "./settings.ts";
 import { isRecord } from "./util.ts";
 import type ChordProPlugin from "./main.ts";
@@ -63,6 +63,10 @@ interface Chunk {
 
 // columns: gap between columns (the rule is in its middle), padding of the song
 const GAP = 40, PAD_X = 24, PAD_Y = 16;
+// fullscreen fit: margin to the screen edges, and the largest scale
+const FIT_MARGIN = 24, FIT_MAX = 3;
+/** What is drawn of a song (text, chords, labels), as opposed to the boxes around it. */
+const INK = ".cp-title, .cp-subtitle, .cp-meta, .cp-comment, .cp-directive, .cp-raw, .cp-section-label, .cp-word";
 
 const isSongMode = (v: unknown): v is SongMode => SONG_MODES.some((m) => m === v);
 // (no instanceof: elements of pop-out windows come from another window's constructors)
@@ -124,6 +128,8 @@ export class ChordProView extends TextFileView {
 
   fullscreen = false;
   realFullscreen = false;
+  /** the song is scaled and centred to fill the screen (see fitToScreen) */
+  fitted = false;
   outsideDoc: Document | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: ChordProPlugin) {
@@ -158,7 +164,7 @@ export class ChordProView extends TextFileView {
     if (this.mode === "source") { this.src?.revealLine(li); return; }
     const el = this.songEl.querySelector<HTMLElement>(`.cp-line[data-li="${li}"]`);
     if (!el) return;
-    el.scrollIntoView({ block: "center", inline: "nearest" });
+    if (!this.fitted) el.scrollIntoView({ block: "center", inline: "nearest" }); // fitted: all of it is on screen
     el.addClass("cp-found");
     window.setTimeout(() => el.removeClass("cp-found"), 1600);
   }
@@ -344,6 +350,12 @@ export class ChordProView extends TextFileView {
    * The columns are real elements (see buildColumns), not CSS multi-column.
    */
   layoutColumns(): void {
+    this.unfit();
+    this.layoutColumnsUnfitted();
+    this.fitToScreen();
+  }
+
+  private layoutColumnsUnfitted(): void {
     const song = this.songEl, sc = this.scrollEl;
     const keepCol = this.paged ? this.currentColumn() : 0; // stay on the same column across re-layouts
     this.flattenColumns();
@@ -477,6 +489,59 @@ export class ChordProView extends TextFileView {
         if (piece !== it.sec) piece.append(it.el);
       }
     });
+  }
+
+  /**
+   * Fullscreen reading view, when the song needs less than the screen: fill it. Only transforms,
+   * after the layout is done, so no line wraps differently and none moves to another column:
+   *  - columns slide left to close the room after their widest line (each column as a whole)
+   *  - the song is scaled up (at most FIT_MAX) to fill the screen, and centred.
+   * Measured on what is drawn (INK), not on the boxes, which are wider than the text.
+   */
+  fitToScreen(): void {
+    const song = this.songEl, sc = this.scrollEl;
+    if (!this.fullscreen || this.mode !== "view" || this.paged || !sc.clientWidth) return;
+    const inkRect = (root: Element): DOMRect | null => {
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+      const range = song.doc.createRange();
+      for (const el of root.querySelectorAll(INK)) {
+        range.selectNodeContents(el); // the text, not the (block) element's full width
+        const rc = range.getBoundingClientRect();
+        if (!rc.width && !rc.height) continue;
+        l = Math.min(l, rc.left); t = Math.min(t, rc.top); r = Math.max(r, rc.right); b = Math.max(b, rc.bottom);
+      }
+      for (const el of root.querySelectorAll(".cp-chorus")) l = Math.min(l, el.getBoundingClientRect().left); // its rule
+      return r > l ? new DOMRect(l, t, r - l, b - t) : null;
+    };
+    const cols = this.colLayout ? [...this.colLayout.row.querySelectorAll<HTMLElement>(":scope > .cp-col")] : [];
+    if (cols.length > 1) {
+      // every column as wide as the widest text in any of them
+      const lefts = cols.map((c) => c.getBoundingClientRect().left + parseFloat(getComputedStyle(c).paddingLeft));
+      const widest = Math.max(...cols.map((c, i) => (inkRect(c)?.right ?? lefts[i]) - lefts[i]));
+      const slack = Math.max(0, cols[0].getBoundingClientRect().width - widest);
+      cols.forEach((c, i) => { if (i) c.style.transform = `translateX(${-i * slack}px)`; });
+    }
+    const ink = inkRect(song);
+    const W = sc.clientWidth - 2 * FIT_MARGIN, H = sc.clientHeight - 2 * FIT_MARGIN;
+    if (!ink || ink.width > W + 1 || ink.height > H + 1) { this.unfit(); return; } // doesn't fit: normal layout
+    const s = Math.max(1, Math.min(W / ink.width, H / ink.height, FIT_MAX));
+    sc.scrollTo(0, 0);
+    const box = sc.getBoundingClientRect(), se = song.getBoundingClientRect();
+    // song-local position of the ink, and where it goes: centred in the scroller
+    const x = (sc.clientWidth - ink.width * s) / 2 - (se.left - box.left - sc.clientLeft) - s * (ink.left - se.left);
+    const y = (sc.clientHeight - ink.height * s) / 2 - (se.top - box.top - sc.clientTop) - s * (ink.top - se.top);
+    song.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    song.addClass("cp-fit");
+    sc.addClass("cp-scroll-fit");
+    this.fitted = true;
+  }
+
+  unfit(): void {
+    this.fitted = false;
+    this.songEl.style.removeProperty("transform");
+    this.songEl.removeClass("cp-fit");
+    this.scrollEl.removeClass("cp-scroll-fit");
+    for (const c of this.songEl.querySelectorAll<HTMLElement>(".cp-col")) c.style.removeProperty("transform");
   }
 
   /** Undo buildColumns: the song's blocks back in one flow, as rendered. */
@@ -620,7 +685,7 @@ export class ChordProView extends TextFileView {
   page(dir: number): void {
     const sc = this.scrollEl;
     if (this.paged) this.goToColumn(this.currentColumn() + dir * this.nCols);
-    else sc.scrollBy({ top: dir * (sc.clientHeight - 40), behavior: "smooth" });
+    else if (!this.fitted) sc.scrollBy({ top: dir * (sc.clientHeight - 40), behavior: "smooth" });
   }
 
   chordNames(): string[] {
@@ -730,6 +795,10 @@ export class ChordProView extends TextFileView {
     const tools = (parent: HTMLElement) => {
       if (view) {
         iconButton(parent, "zoom-out", "Smaller text", () => { void this.fontSize(-1); });
+        const pct = Math.round((s.viewFontSize / DEFAULT_SETTINGS.viewFontSize) * 100);
+        const reset = parent.createEl("button", { cls: "clickable-icon cp-zoom-reset", text: `${pct}%`, attr: { "aria-label": "Reset text size", type: "button" } });
+        reset.disabled = s.viewFontSize === DEFAULT_SETTINGS.viewFontSize;
+        reset.onclick = () => { void this.resetFontSize(); };
         iconButton(parent, "zoom-in", "Larger text", () => { void this.fontSize(1); });
       } else {
         iconButton(parent, "undo-2", "Undo (Ctrl+Z)", () => this.undo()).disabled = !this.undoStack.length;
@@ -766,6 +835,12 @@ export class ChordProView extends TextFileView {
     this.renderToolbar();
     this.onResize();
     this.contentEl.focus({ preventScroll: true });
+  }
+
+  async resetFontSize(): Promise<void> {
+    this.plugin.settings.viewFontSize = DEFAULT_SETTINGS.viewFontSize;
+    await this.plugin.saveSettings();
+    this.plugin.refreshViews();
   }
 
   async fontSize(d: number): Promise<void> {
