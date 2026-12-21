@@ -6,7 +6,8 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 
 ## Features
 
-- **`.cho` files are part of the vault**: `.cho`, `.chordpro`, `.chopro` and `.crd` files show up in the file explorer, search and quick switcher, and open in their own view.
+- **`.cho` files are part of the vault**: `.cho`, `.chordpro`, `.chopro` and `.crd` files show up in the file explorer and quick switcher, and open in their own view.
+- **Search song text**: find songs by a few words of the lyrics, title or artist. Chords, accents and syllable hyphens don't get in the way (`uber allem` finds "ü[C]ber allem"), and the song opens at the matching line. Obsidian's own search only looks inside Markdown files, so this is a separate search.
 - **Three modes**, switched with the buttons in the tab header:
   - **Reading view**: display only. Transpose for playing, chord tones and German note names change only what you see, never the file.
   - **Chord editing**: click a letter to add a chord, drag chords to move them, or select one and use the keyboard or the toolbar at the bottom.
@@ -28,6 +29,7 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 ## Usage
 
 - **Open a song**: click a `.cho` file, or find it by file name with Obsidian's quick switcher (**Ctrl/Cmd+O**), which lists song files like notes.
+- **Search song text**: the magnifier button in the ribbon, or the command **Search song text**.
 - **New song**: right-click a folder → **New song**, or run the command **New song**.
 - **Chord editing**:
   - Click a letter to add a chord there. Double-click a chord to rename it.
@@ -98,7 +100,7 @@ The plugin only goes online to download the built-in PDF engine: two files from 
 
 ### Files
 
-The plugin reads and writes only the songs you open or export, the ChordPro config file you set, the PDFs it writes into the PDF folder, and the engine files in its own plugin folder. It doesn't start other programs and doesn't access anything outside the vault. To suggest folders in **New song**, it lists the vault's folder names. For **Song properties**, it reads a song when something asks for its properties, such as a base that lists songs, and rereads it when it changes.
+The plugin reads and writes only the songs you open or export, the ChordPro config file you set, the PDFs it writes into the PDF folder, and the engine files in its own plugin folder. It doesn't start other programs and doesn't access anything outside the vault. To suggest folders in **New song**, it lists the vault's folder names. **Search song text** reads all song files (`.cho`, `.chordpro`, `.chopro`, `.crd`) the first time you search, keeps their text in memory to search it, and rereads a song when it changes. For **Song properties**, it reads a song when something asks for its properties, such as a base that lists songs, and rereads it when it changes.
 
 ## Installation
 

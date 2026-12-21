@@ -4,6 +4,11 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
+- **Search song text** (ribbon button and command): finds songs by words of their lyrics, title or artist,
+  ignoring chords, accents and syllable hyphens, and opens the song at the matching line.
+  Obsidian's search only looks inside Markdown files.
+- Comments before the first section (such as `{comment: Schweizerdeutsch: …}`) now read like the
+  artist and copyright lines; comments inside the song keep their highlight.
 - **Song properties for Bases**: a song's ChordPro metadata (`{artist}`, `{key}`, `{album}` …, and any
   `{meta: name value}`, such as a Spotify link) works as its properties, so Obsidian Bases can list,
   filter, sort and group songs. The files stay plain ChordPro. Example base: `docs/songs.base`.

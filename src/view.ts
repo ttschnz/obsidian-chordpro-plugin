@@ -145,6 +145,24 @@ export class ChordProView extends TextFileView {
     this.applyMode();
   }
 
+  /** `{ line }` (0-based, as in Markdown views) scrolls to that line and marks it briefly; used by the song search */
+  override setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state);
+    if (isRecord(state) && typeof state.line === "number") {
+      const li = state.line;
+      window.requestAnimationFrame(() => this.revealLine(li));
+    }
+  }
+
+  revealLine(li: number): void {
+    if (this.mode === "source") { this.src?.revealLine(li); return; }
+    const el = this.songEl.querySelector<HTMLElement>(`.cp-line[data-li="${li}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", inline: "nearest" });
+    el.addClass("cp-found");
+    window.setTimeout(() => el.removeClass("cp-found"), 1600);
+  }
+
   // ------------------------------------------------------------ file data
 
   getViewData(): string {

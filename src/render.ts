@@ -54,9 +54,10 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
   root.replaceChildren();
   let box = root;
   let verseNo = 0;
+  let inBody = false; // after the first section or lyric line; comments before it belong to the header
   const show = opts.chordName ?? ((n: string) => n);
   doc.lines.forEach((line, li) => {
-    if (line.type === "lyric") { box.append(renderLyric(line, li, opts, show)); return; }
+    if (line.type === "lyric") { inBody = true; box.append(renderLyric(line, li, opts, show)); return; }
     if (line.type === "blank") { if (box !== root) el(box, "div", "cp-blank"); return; }
     if (line.type === "raw") { el(box, "div", "cp-raw", line.raw); return; }
     if (line.type === "comment") { if (opts.interactive) el(box, "div", "cp-directive", line.raw.trim()); return; }
@@ -77,9 +78,10 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
       if (opts.showMeta !== false && name !== "key") el(box, "div", "cp-meta", `${name[0].toUpperCase() + name.slice(1)}: ${value ?? ""}`);
       return;
     }
-    if (/^comment/.test(name) || name === "highlight") { el(box, "div", "cp-comment", value ?? ""); return; }
+    if (/^comment/.test(name) || name === "highlight") { el(box, "div", inBody ? "cp-comment" : "cp-meta", value ?? ""); return; }
     const m = name.match(/^start_of_(\w+)$/);
     if (m) {
+      inBody = true;
       const sec = el(root, "div", "cp-section cp-" + m[1]);
       let label = value || SECTION_NAMES[m[1]] || m[1];
       if (m[1] === "verse" && !value) label += " " + ++verseNo;

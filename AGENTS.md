@@ -34,9 +34,10 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 | `src/theory.ts` | Chord tones, keys, key signatures, transposition |
 | `src/source-editor.ts` | CodeMirror 6 source editor |
 | `src/modals.ts` | New song, confirm dialog |
+| `src/search.ts`, `src/text-search.ts` | Search song text: the modal and an index of all song files kept up to date through vault events (`search.ts`); normalizing and matching without Obsidian, unit-tested (`text-search.ts`) |
 | `src/pdf.ts` | PDF export with the built-in engine; asks before downloading it |
 | `src/pdf-wasm*.ts`, `src/pdf-worker.ts`, `src/pdf-protocol.ts` | Built-in engine: ChordPro in zeroperl (WebAssembly) in a Web Worker; `pdf-protocol.ts` types and checks the worker messages |
-| `src/util.ts`, `src/env.d.ts` | Small helpers; ambient types (the worker bundle module, `window.require`) |
+| `src/util.ts`, `src/env.d.ts` | Small helpers; ambient types (the worker bundle module) |
 | `wasm/` | Builds the engine (`nix develop -c npm run build:wasm`); see `wasm/README.md`. `wasm/engine.json` is generated and committed, and CI checks that it builds the same engine |
 | `test/` | Unit tests, isolated-Obsidian end-to-end tests (`harness.mjs`), fixtures |
 

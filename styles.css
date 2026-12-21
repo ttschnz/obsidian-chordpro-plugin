@@ -81,7 +81,14 @@
 .cp-blank { height: .6em; }
 .cp-raw { font-family: var(--font-monospace); font-size: .8em; white-space: pre; }
 
-.cp-line { padding: 1px 0; border-radius: var(--radius-s); }
+.cp-line { padding: 1px 0; border-radius: var(--radius-s); transition: background-color .6s; }
+.cp-line.cp-found { background-color: var(--text-highlight-bg); }
+
+/* song text search */
+.cp-search-title { font-weight: var(--font-medium); }
+.cp-search-info { margin-left: .6em; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: normal; }
+.cp-search-line { color: var(--text-normal); font-size: var(--font-ui-small); }
+.cp-search-path { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .cp-word { display: inline-block; white-space: nowrap; vertical-align: bottom; }
 .cp-box { display: inline-flex; flex-direction: column; vertical-align: bottom; }
 .cp-chordrow {

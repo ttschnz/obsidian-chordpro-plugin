@@ -25,6 +25,8 @@ export interface SourceEditor {
   getText(): string;
   setText(text: string): void;
   focus(): void;
+  /** put the cursor on line n (0-based) and scroll it to the middle */
+  revealLine(n: number): void;
   destroy(): void;
 }
 
@@ -54,6 +56,10 @@ export function createSourceEditor(parent: HTMLElement, text: string, onChange: 
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: t } });
     },
     focus: () => view.focus(),
+    revealLine: (n: number) => {
+      const line = view.state.doc.line(Math.min(Math.max(n + 1, 1), view.state.doc.lines));
+      view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) });
+    },
     destroy: () => view.destroy(),
   };
 }

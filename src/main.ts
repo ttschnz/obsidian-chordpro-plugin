@@ -4,6 +4,7 @@ import type {
 } from "obsidian";
 import { ChordProView, VIEW_TYPE, EXTENSIONS } from "./view.ts";
 import { NewSongModal } from "./modals.ts";
+import { SongIndex, SongSearchModal } from "./search.ts";
 import { exportPdf, canExportPdf, installEngine, ExportCancelledError } from "./pdf.ts";
 import { missingWasmAssets, removeEngine, ENGINE_INFO } from "./pdf-wasm.ts";
 import { loadSettings, isSettingKey, setSetting } from "./settings.ts";
@@ -17,6 +18,8 @@ export default class ChordProPlugin extends Plugin {
   override settings: ChordProSettings = loadSettings(null);
   /** the chord added last, offered when adding the next one */
   lastChord = "";
+  /** song text for "Search song text"; files are read on the first search */
+  songIndex!: SongIndex;
 
   override async onload(): Promise<void> {
     this.settings = loadSettings(await this.loadData());
@@ -26,6 +29,8 @@ export default class ChordProPlugin extends Plugin {
       try { this.registerExtensions([ext], VIEW_TYPE); } catch (e) { console.debug(`ChordPro: .${ext} already registered`, e); }
     }
 
+    this.songIndex = new SongIndex(this);
+    this.addRibbonIcon("text-search", "Search song text", () => new SongSearchModal(this.app, this).open());
     this.addSettingTab(new ChordProSettingTab(this.app, this));
     this.addCommands();
     this.registerMenus();
@@ -82,6 +87,7 @@ export default class ChordProPlugin extends Plugin {
     };
     const toggle = (key: "tones" | "german") => () => { this.settings[key] = !this.settings[key]; void this.saveSettings(); this.refreshViews(); };
     this.addCommand({ id: "new-song", name: "New song", callback: () => new NewSongModal(this.app, this).open() });
+    this.addCommand({ id: "search-text", name: "Search song text", callback: () => new SongSearchModal(this.app, this).open() });
     this.addCommand({ id: "toggle-reading", name: "Toggle reading view / editing", checkCallback: withView((v) => v.toggleReading()) });
     this.addCommand({ id: "toggle-source", name: "Toggle source / chord editing", checkCallback: withView((v) => v.toggleSource(), (v) => v.mode !== "view") });
     this.addCommand({ id: "view-up", name: "Reading view: show a semitone higher", checkCallback: withView((v) => { void v.setViewOffset(v.viewOffset() + 1); }, (v) => v.mode === "view") });

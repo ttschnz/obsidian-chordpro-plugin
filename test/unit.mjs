@@ -161,4 +161,24 @@ test("styles.css: no multi-column properties", () => {
   const bad = props.filter((p) => /^(columns|column-(count|width|gap|rule|rule-[a-z]+|fill|span)|break-(inside|before|after)|page-break-[a-z]+)$/.test(p));
   assert.deepEqual(bad, []);
 });
-console.log(`ok: styles, ${n} tests total`);
+// ---- song text search
+import { normalize, indexSong, searchSongs } from "../src/text-search.ts";
+test("search: normalize", () => {
+  assert.equal(normalize("Ge-[x]sche - hen, ÜBER!"), "ge x schehen uber");
+  assert.equal(normalize("be - stimme  nid"), "bestimme nid");
+});
+test("search: chords, hyphens and accents don't get in the way", () => {
+  const songs = [
+    indexSong("a/Mir wei.cho", "{title: Mir wei Jesus über allem gseh}\n{artist: Doug Horley}\n{start_of_chorus}\n[G]Mir weine gseh [D]mir weine gseh\n[Em]Mir wei Jesus ü[C]ber allem [G]gseh\n{end_of_chorus}\n"),
+    indexSong("b/Gott.cho", "{title: Das ist unser Gott}\n[Am]Welch ein Wunder ist ge[G]sche-[D]hen\nGott hat sich uns of-[Em]fen-[D]bart\n"),
+  ];
+  const find = (q) => searchSongs(songs, q).map((h) => [h.entry.title, h.line?.li ?? null]);
+  assert.deepEqual(find("Mir weine gseh"), [["Mir wei Jesus über allem gseh", 3]]);
+  assert.deepEqual(find("uber allem"), [["Mir wei Jesus über allem gseh", 4]]); // title first, line of the phrase
+  assert.deepEqual(find("geschehen"), [["Das ist unser Gott", 1]]);
+  assert.deepEqual(find("geschehen gott offenbart"), [["Das ist unser Gott", 2]]); // all words, across lines: the line with most of them
+  assert.deepEqual(find("horley"), [["Mir wei Jesus über allem gseh", 1]]);
+  assert.deepEqual(find("wunder gseh"), []);
+  assert.equal(songs[0].info, "Doug Horley");
+});
+console.log(`ok: styles, search, ${n} tests total`);

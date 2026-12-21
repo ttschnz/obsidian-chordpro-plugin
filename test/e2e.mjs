@@ -15,6 +15,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 
 const vault = mkdtempSync(join(tmpdir(), "cp-vault-"));
 mkdirSync(join(vault, "songs", "test"), { recursive: true });
+mkdirSync(join(vault, "comments"));
 cpSync(join(here, "fixtures", "songs", "amazing-grace.cho"), join(vault, "songs", "test", "02_Amazing Grace.cho"));
 const SONG = "songs/test/01_Grünes Land.cho";
 const ORIGINAL = "{title: Grünes Land}\n{start_of_verse}\n[G]Grünes das [D]Land,\ndas gepflügt [Bm]wird,\n{end_of_verse}\n";
@@ -40,6 +41,26 @@ const saved = (expect, label) => waitFor(async () => { await js(`${V}.save()`); 
 
 let failed = false;
 try {
+  // ---- comments before the first section read like the artist line; later ones stay highlighted
+  writeFileSync(join(vault, "comments/Comments.cho"), "{title: Comments}\n{artist: A}\n{comment: Translation: B}\n\n{start_of_verse}\n{comment: twice}\nLa la\n{end_of_verse}\n");
+  await waitFor(() => js(`!!app.vault.getAbstractFileByPath("comments/Comments.cho")`), "comments song indexed");
+  await js(`app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath("comments/Comments.cho"))`);
+  await waitFor(() => js(`document.querySelectorAll(".cp-mode-view .cp-meta").length === 2`), "header comment rendered as meta");
+  assert.equal(await js(`[...document.querySelectorAll(".cp-mode-view .cp-meta")].map((e) => e.textContent).join("|")`), "Artist: A|Translation: B");
+  assert.equal(await js(`[...document.querySelectorAll(".cp-mode-view .cp-comment")].map((e) => e.textContent).join("|")`), "twice");
+  console.log("✓ header comments render as metadata, body comments as comments");
+
+  // ---- song text search: finds lyrics across chords, opens the song at that line
+  await js(`app.commands.executeCommandById("chordpro-songs:search-text")`);
+  await waitFor(() => js(`!!document.querySelector(".prompt-input")`), "search modal");
+  await js(`(() => { const i = document.querySelector(".prompt-input"); i.value = "was blind but now"; i.dispatchEvent(new Event("input")); })()`);
+  await waitFor(() => js(`document.querySelector(".suggestion-item.is-selected .cp-search-title")?.textContent === "Amazing Grace"`), "search hit");
+  assert.equal(await js(`document.querySelector(".suggestion-item.is-selected .cp-search-line").textContent`), "Was blind, but now I see");
+  await key("Enter");
+  await waitFor(() => js(`app.workspace.getActiveFile()?.name === "02_Amazing Grace.cho" && !!document.querySelector(".cp-line.cp-found")`), "song opened at the hit");
+  assert.equal(await js(`document.querySelector(".cp-line.cp-found").textContent.replace(/\\s+/g, "")`), "WasEmblind,butDnowIGsee"); // lyrics and chords of the line
+  console.log("✓ search song text");
+
   // ---- opening: registered extension, default reading view
   await js(`app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath(${JSON.stringify(SONG)}))`);
   await waitFor(() => js(`!!${V} && document.querySelectorAll(".cp-mode-view .cp-chord").length === 3`), "song opens in reading view");
