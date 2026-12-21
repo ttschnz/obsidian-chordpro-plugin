@@ -23,7 +23,7 @@ try {
     await sleep(400);
   };
   const size = async (w, h) => { await ob.cdp("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await ob.js(`app.workspace.trigger("resize"); app.workspace.onLayoutChange?.()`).catch(() => {}); await sleep(600); };
-  const info = () => ob.js(`(() => { const v = app.workspace.activeLeaf.view; const s = v.songEl; return { cols: s.style.getPropertyValue("--cp-cols"), colW: s.style.getPropertyValue("--cp-col-width"), paged: v.paged, scrollW: v.scrollEl.scrollWidth, clientW: v.scrollEl.clientWidth, scrollH: v.scrollEl.scrollHeight, clientH: v.scrollEl.clientHeight }; })()`);
+  const info = () => ob.js(`(() => { const v = app.workspace.activeLeaf.view; const s = v.songEl; return { cols: s.style.getPropertyValue("--cp-cols"), colW: s.style.getPropertyValue("--cp-col-width"), paged: v.paged, scrollW: v.scrollEl.scrollWidth, clientW: v.scrollEl.clientWidth, scrollH: v.scrollEl.scrollHeight, clientH: v.scrollEl.clientHeight, colEls: s.querySelectorAll(".cp-col").length, total: v.paged ? v.totalColumns : undefined, continued: s.querySelectorAll(".cp-cont").length }; })()`);
   // collapse the sidebar for more room
   await ob.js(`app.workspace.leftSplit.collapse()`);
   for (const [name, w, h] of [["wide", 1500, 950], ["laptop", 1280, 720], ["tablet-landscape", 1180, 820], ["tablet-portrait", 820, 1180]]) {

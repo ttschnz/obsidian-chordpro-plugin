@@ -44,6 +44,26 @@ interface Swipe {
   samples: [number, number][];
 }
 
+/** The song while it is distributed over column elements (see buildColumns). */
+interface ColumnLayout {
+  /** the `.cp-cols` row with the columns */
+  row: HTMLElement;
+  /** the song's own children as rendered, in order */
+  blocks: Element[];
+  /** split sections and their continuations in later columns */
+  pieces: [Element, HTMLElement][];
+}
+
+/** Items a column break can't go between, with their extent measured in one column. */
+interface Chunk {
+  items: { el: Element; sec: Element | null }[];
+  top: number;
+  bottom: number;
+}
+
+// columns: gap between columns (the rule is in its middle), padding of the song
+const GAP = 40, PAD_X = 24, PAD_Y = 16;
+
 const isSongMode = (v: unknown): v is SongMode => SONG_MODES.some((m) => m === v);
 // (no instanceof: elements of pop-out windows come from another window's constructors)
 const isNode = (t: EventTarget | null): t is Node => !!t && "nodeType" in t;
@@ -93,6 +113,7 @@ export class ChordProView extends TextFileView {
   totalColumns = 0;
   maxColumn = 0;
   endMark: HTMLElement | null = null;
+  colLayout: ColumnLayout | null = null;
   anim: number | null = null;
   swipe: Swipe | null = null;
   wheelLock = 0;
@@ -302,10 +323,12 @@ export class ChordProView extends TextFileView {
    *  - fits on one screen  → as many columns as needed (≤ what fits), no scrolling
    *  - longer              → "pages" of n screen-high columns, scrolled sideways
    *  - only one column fits (phone) → normal vertical layout
+   * The columns are real elements (see buildColumns), not CSS multi-column.
    */
   layoutColumns(): void {
     const song = this.songEl, sc = this.scrollEl;
     const keepCol = this.paged ? this.currentColumn() : 0; // stay on the same column across re-layouts
+    this.flattenColumns();
     song.removeClass("cp-columns", "cp-paged");
     song.style.removeProperty("--cp-cols");
     song.style.removeProperty("--cp-col-width");
@@ -316,7 +339,6 @@ export class ChordProView extends TextFileView {
     this.paged = false;
     if (!this.plugin.settings.columns || this.mode === "source" || !sc.clientWidth) return;
 
-    const GAP = 40, PAD_X = 24, PAD_Y = 16;
     const W = sc.clientWidth - 2 * PAD_X;
     const H = sc.clientHeight - 2 * PAD_Y;
     // candidate column counts; for each, the one-column height at that width
@@ -347,6 +369,7 @@ export class ChordProView extends TextFileView {
     const chosen = best;
 
     const apply = (n: number, paged: boolean) => {
+      this.flattenColumns();
       const colW = Math.floor((W - (n - 1) * GAP) / n);
       song.addClass("cp-columns");
       song.toggleClass("cp-paged", paged);
@@ -354,23 +377,19 @@ export class ChordProView extends TextFileView {
       song.style.setProperty("--cp-cols", String(n));
       this.paged = paged;
       sc.toggleClass("cp-scroll-paged", paged);
-      if (!paged) return;
-      this.colStep = colW + GAP;
-      this.nCols = n;
-      this.pageStep = n * this.colStep;
-      song.style.setProperty("--cp-page-width", n * colW + (n - 1) * GAP + "px");
-      song.style.setProperty("--cp-col-height", H + "px");
-      // the horizontal scrollbar takes some height: shrink so nothing scrolls vertically
-      const over = sc.scrollHeight - sc.clientHeight;
-      if (over > 0) song.style.setProperty("--cp-col-height", H - over + "px");
+      if (paged) {
+        this.colStep = colW + GAP;
+        this.nCols = n;
+        this.pageStep = n * this.colStep;
+        song.style.setProperty("--cp-page-width", n * colW + (n - 1) * GAP + "px");
+        song.style.setProperty("--cp-col-height", H + "px");
+      }
+      this.buildColumns(n, paged ? H : null);
     };
     const pageIt = () => {
       apply(chosen.c, true);
-      // count the columns; a marker lets the last page scroll to a column boundary too
-      const left = song.getBoundingClientRect().left + PAD_X;
-      let right = 0;
-      for (const l of song.querySelectorAll(".cp-line, .cp-section-label, .cp-comment, .cp-raw")) right = Math.max(right, l.getBoundingClientRect().right);
-      this.totalColumns = Math.max(this.nCols, Math.ceil((right - left - 2) / this.colStep));
+      // a marker lets the last page scroll to a column boundary too
+      this.totalColumns = Math.max(this.nCols, this.colLayout?.row.childElementCount ?? 0);
       this.maxColumn = this.totalColumns - this.nCols;
       this.endMark = sc.createDiv("cp-endmark");
       this.endMark.style.left = this.maxColumn * this.colStep + sc.clientWidth - 1 + "px";
@@ -383,6 +402,72 @@ export class ChordProView extends TextFileView {
       if (sc.scrollHeight <= sc.clientHeight + 1) return;
     }
     pageIt();
+  }
+
+  /**
+   * Distribute the song over column elements: the title block (title, subtitle, meta at the top)
+   * stays above, spanning all columns; everything else goes into `.cp-col`s of --cp-col-width in a
+   * `.cp-cols` row. Sections stay whole, except `.cp-split` ones, which may continue in the next
+   * column (in a copy of the section element, `.cp-cont`) between lines but not right after the label.
+   * `fill`: the song's content height; each column is filled up to it (paged). null: the columns
+   * are balanced, as short as possible with at most `n` of them.
+   */
+  buildColumns(n: number, fill: number | null): void {
+    const song = this.songEl;
+    const blocks = [...song.children];
+    let head = 0;
+    while (head < blocks.length && blocks[head].matches(".cp-title, .cp-subtitle, .cp-meta")) head++;
+    const row = song.createDiv("cp-cols");
+    const first = row.createDiv("cp-col");
+    first.append(...blocks.slice(head));
+    const layout: ColumnLayout = { row, blocks, pieces: [] };
+    this.colLayout = layout;
+    // measured in one column of the final width, so the lines wrap as they will
+    const chunks = measureChunks(first);
+    if (!chunks.length) return;
+    let height: number;
+    if (fill !== null) {
+      height = fill - (row.getBoundingClientRect().top - song.getBoundingClientRect().top - PAD_Y);
+    } else {
+      // balance: the smallest height at which everything fits into n columns
+      let lo = Math.max(...chunks.map((c) => c.bottom - c.top));
+      let hi = Math.max(lo, Math.max(...chunks.map((c) => c.bottom)) - chunks[0].top);
+      if (columnStarts(chunks, lo).length <= n) hi = lo;
+      while (hi - lo > 0.5) {
+        const mid = (lo + hi) / 2;
+        if (columnStarts(chunks, mid).length <= n) hi = mid;
+        else lo = mid;
+      }
+      height = hi;
+    }
+    const starts = new Set(columnStarts(chunks, height));
+    let col = first;
+    let sec: Element | null = null; // the split section of the last item …
+    let piece: Element | null = null; // … and its part in the current column
+    chunks.forEach((chunk, i) => {
+      if (i > 0 && starts.has(i)) col = row.createDiv("cp-col");
+      for (const it of chunk.items) {
+        if (!it.sec) { col.append(it.el); continue; }
+        if (it.sec !== sec) { sec = piece = it.sec; col.append(sec); continue; } // its first part: the section itself
+        if (piece?.parentElement !== col) {
+          const cont = col.createDiv();
+          cont.className = it.sec.className;
+          cont.addClass("cp-cont");
+          layout.pieces.push([it.sec, cont]);
+          piece = cont;
+        }
+        if (piece !== it.sec) piece.append(it.el);
+      }
+    });
+  }
+
+  /** Undo buildColumns: the song's blocks back in one flow, as rendered. */
+  flattenColumns(): void {
+    const c = this.colLayout;
+    this.colLayout = null;
+    if (!c || c.row.parentElement !== this.songEl) return; // rendered anew since
+    for (const [sec, cont] of c.pieces) sec.append(...Array.from(cont.childNodes));
+    this.songEl.replaceChildren(...c.blocks);
   }
 
   // ------------------------------------------------------------- paging
@@ -1100,6 +1185,46 @@ function signatureEl(key: th.Key, clef: Clef, german: boolean, onClick: () => vo
   wrap.createSpan({ cls: "cp-sig-text", text: sig.count ? (sig.type === "#" ? "♯" : "♭").repeat(sig.count) : "no ♯/♭" });
   if (sig.count) wrap.createSpan({ cls: "cp-muted", text: sig.notes.map((n) => th.prettyNote(n, german)).join(" ") });
   return wrap;
+}
+
+/**
+ * The blocks of a column in reading order, grouped into chunks that stay together:
+ * whole sections, or the label and lines of a `.cp-split` section; a label stays with
+ * the line after it, and blocks side by side (inline) stay together.
+ */
+function measureChunks(col: HTMLElement): Chunk[] {
+  const chunks: Chunk[] = [];
+  let prev: Element | null = null;
+  const add = (el: Element, sec: Element | null) => {
+    const r = el.getBoundingClientRect();
+    const last = chunks[chunks.length - 1];
+    if (last && (prev?.matches(".cp-section-label") || r.top < last.bottom - 0.5)) {
+      last.items.push({ el, sec });
+      last.bottom = Math.max(last.bottom, r.bottom);
+    } else chunks.push({ items: [{ el, sec }], top: r.top, bottom: r.bottom });
+    prev = el;
+  };
+  for (const el of [...col.children]) {
+    if (el.matches(".cp-section.cp-split") && el.childElementCount) {
+      for (const child of [...el.children]) add(child, el);
+    } else add(el, null);
+  }
+  return chunks;
+}
+
+/** First chunk of every column when each column takes chunks while they fit into `height`. */
+function columnStarts(chunks: Chunk[], height: number): number[] {
+  const starts = [0];
+  let top = chunks[0].top, bottom = chunks[0].bottom;
+  for (let i = 1; i < chunks.length; i++) {
+    const c = chunks[i];
+    if (Math.max(bottom, c.bottom) - top > height + 0.5) {
+      starts.push(i);
+      top = c.top;
+      bottom = c.bottom;
+    } else bottom = Math.max(bottom, c.bottom);
+  }
+  return starts;
 }
 
 export { Platform };

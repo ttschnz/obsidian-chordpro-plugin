@@ -97,7 +97,7 @@
 .cp-tones { font: var(--font-normal) .7em/1.2 var(--font-interface); color: var(--text-muted); }
 .cp-bass { color: var(--color-blue); font-weight: var(--font-bold); }
 
-/* multi-column layout */
+/* multi-column layout: the view distributes the song over .cp-col elements itself (layoutColumns) */
 .cp-song.cp-measure { max-width: none; }
 .cp-song.cp-measure .cp-line { white-space: nowrap; width: max-content; }
 .cp-song.cp-measure-height { max-width: none; width: calc(var(--cp-col-width) + 48px); padding: 16px 24px; margin: 0; }
@@ -105,23 +105,23 @@
   max-width: none;
   margin: 0 auto;
   padding: 16px 24px;
-  column-count: var(--cp-cols);
-  column-width: var(--cp-col-width);
-  column-gap: 40px;
-  column-rule: 1px solid var(--background-modifier-border-hover);
   width: calc(var(--cp-cols) * var(--cp-col-width) + (var(--cp-cols) - 1) * 40px + 48px);
 }
+/* paged: one screen high; the columns of later pages stick out to the right of the first page */
 .cp-song.cp-columns.cp-paged {
-  column-fill: auto;
+  display: flex;
+  flex-direction: column;
   height: calc(var(--cp-col-height) + 32px);
   width: calc(var(--cp-page-width) + 48px);
   margin: 0;
 }
-.cp-columns .cp-title, .cp-columns .cp-subtitle, .cp-columns .cp-meta { column-span: all; }
-.cp-columns .cp-section { break-inside: avoid; margin-top: 0; }
-.cp-columns .cp-section.cp-split { break-inside: auto; }
-.cp-columns .cp-line, .cp-columns .cp-section-label { break-inside: avoid; }
-.cp-columns .cp-section-label { break-after: avoid; }
+.cp-cols { display: flex; align-items: stretch; }
+.cp-paged .cp-cols { flex: 1 1 auto; min-height: 0; }
+.cp-col { flex: none; box-sizing: content-box; width: var(--cp-col-width); }
+.cp-col > :last-child { margin-bottom: 0; }
+/* 40px between columns with a rule in the middle */
+.cp-col + .cp-col { margin-left: 19px; padding-left: 20px; border-left: 1px solid var(--background-modifier-border-hover); }
+.cp-columns .cp-section { margin-top: 0; }
 
 /* edit mode */
 .cp-mode-edit .cp-line { cursor: text; }
