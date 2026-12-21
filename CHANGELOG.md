@@ -4,6 +4,8 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
+## 0.1.3
+
 - Reset text size: the reading view's text size shows between the zoom buttons (toolbar and fullscreen
   bar) as a percentage; click it to go back to 100%. Also the command "Reading view: reset text size".
 - Fullscreen: a song that needs less than the screen is scaled up (at most 3×) and centred instead of
