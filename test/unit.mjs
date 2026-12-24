@@ -88,6 +88,8 @@ test("german chord names", () => {
   for (const [g, e] of Object.entries(cases)) assert.equal(cp.germanToEnglish(g), e, g);
   // English accidentals typed among German names
   for (const [g, e] of Object.entries({ Bb: "Bb", Bbm7: "Bbm7", "G/Bb": "G/Bb", "f#": "F#m", "f#m": "F#m", "F#m": "F#m", eb: "Ebm", Eb7: "Eb7" })) assert.equal(cp.germanToEnglish(g), e, g);
+  // annotations are text
+  for (const t of ["*Intro/Bridge", "*a/b", "*leise (h)"]) assert.equal(cp.germanToEnglish(t), t);
 });
 
 test("isChordName / isChordLine", () => {

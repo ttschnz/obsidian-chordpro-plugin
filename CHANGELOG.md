@@ -4,26 +4,16 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
-- German note names now cover the chords themselves, in the reading view and in chord editing (B → H,
-  Bb → B, F#m → Fism, as ChordPro's German output). Before, only chord tones and keys changed. Files keep
-  the English names; while the option is on, the chord popover also shows and reads German names.
-- Chord popover: confirming a chord unchanged with "German names" ticked no longer turns B into Bb;
-  Bb and f# typed with it ticked are understood.
-- Transposing keeps the closing bracket of chords such as `C2(no3)`, and moves chords given in brackets
-  along: `A(A)` becomes `B(B)`, `F(gsus)` becomes `G(asus)`. They no longer count towards the chord tones.
-- **German user interface**: the plugin follows Obsidian's language. Languages without a translation show
-  English; adding one takes a single file (see "Translations" in the README).
-- Annotations (`[*text]`) show without the asterisk.
-- Fullscreen: a song that needs less than the screen keeps the text size set with the zoom buttons and is
-  centred. It is no longer scaled up to fill the screen, which made the text of short songs far too large.
-- Tags (`{meta: tags …}`) no longer show in the reading view and in chord editing, only in source mode.
-  They still work as properties.
 - **Chord numbers**: the reading view and chord editing can show chords as Nashville numbers, counted from
   the song's key: G, C, D7 and Em in G major are 1, 4, 5⁷ and 6-. Minor keys count from their relative major.
   Switch it with "Numbers" in the toolbar, in the settings or with the command "Toggle chord numbers". You
   still type chord names, and files keep them.
-- The key F♯ major (`{key: F#}`, or F♯ picked as the key to play in or transpose to) is no longer read as
-  F major. The same goes for C♯ major, and for keys written with the characters ♯ and ♭.
+- **German user interface**: the plugin follows Obsidian's language. Languages without a translation show
+  English; adding one takes a single file (see "Translations" in the README).
+- **German chord names**: "German note names" now covers the chords themselves, in the reading view and in
+  chord editing (B → H, Bb → B, F#m → Fism, as ChordPro's German output). Before, only chord tones and keys
+  changed. Files keep the English names; while the option is on, the chord popover also shows and reads
+  German names.
 - Chord editing, especially on touch screens:
   - A **cursor** shows where a chord is added: under the mouse, and after a click or tap. In the popover,
     arrows move it by one letter; clicking another letter moves it and keeps what you typed.
@@ -36,8 +26,20 @@ The release workflow uses the section of the released version as the GitHub rele
   - Phones: Obsidian's navigation bar no longer covers the chord toolbar, dragging a chord down no longer
     opens the command palette, and the popover has a button to close it.
   - Tablets: the columns stay as they are while the on-screen keyboard is open.
-- Chord editing: setting the key of a song without one keeps the selected chord selected. Before, the
-  selection jumped to the line above.
+  - Setting the key of a song without one keeps the selected chord selected. Before, the selection jumped
+    to the line above.
+- Fullscreen: a song that needs less than the screen keeps the text size set with the zoom buttons and is
+  centred. It is no longer scaled up to fill the screen, which made the text of short songs far too large.
+- Tags (`{meta: tags …}`) no longer show in the reading view and in chord editing, only in source mode.
+  They still work as properties.
+- Annotations (`[*text]`) show without the asterisk, and typing or importing them with German chord names
+  on no longer changes them (`*Intro/Bridge` became `*Intro/Bbridge`).
+- The key F♯ major (`{key: F#}`, or F♯ picked as the key to play in or transpose to) is no longer read as
+  F major. The same goes for C♯ major, and for keys written with the characters ♯ and ♭.
+- Transposing keeps the closing bracket of chords such as `C2(no3)`, and moves chords given in brackets
+  along: `A(A)` becomes `B(B)`, `F(gsus)` becomes `G(asus)`. They no longer count towards the chord tones.
+- Chord popover: confirming a chord unchanged with "German names" ticked no longer turns B into Bb;
+  Bb and f# typed with it ticked are understood.
 - Closing a song right after editing it saves it at once, not only up to two seconds later.
 
 ## 0.1.3

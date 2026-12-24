@@ -281,9 +281,10 @@ export function isChordLine(line: string): boolean {
 /**
  * Convert a German/Swiss chord name to English:
  * h→Bm, H→B, B→Bb, fis→F#m, Cis→C#, Es→Eb, As→Ab, e/cis→Em/C#.
- * English accidentals keep their meaning: Bb→Bb, f#→F#m.
+ * English accidentals keep their meaning: Bb→Bb, f#→F#m. Annotations stay as they are.
  */
 export function germanToEnglish(name: string): string {
+  if (isAnnotation(name)) return name;
   // chords in brackets after the chord, A(H) or E(H/Dis), are converted on their own
   const inner: string[] = [];
   const outer = name.replace(/\(([^()]*)\)/g, (all, s: string, at: number) => {
