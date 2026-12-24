@@ -2,6 +2,11 @@
 
 The release workflow uses the section of the released version as the GitHub release notes.
 
+## 0.1.5
+
+- Passes Obsidian's plugin review, which 0.1.4 didn't because of how one style was set. Works the same as
+  0.1.4; see there for what is new since 0.1.3.
+
 ## 0.1.4
 
 - **Chord numbers**: the reading view and chord editing can show chords as Nashville numbers, counted from
