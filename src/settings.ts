@@ -20,7 +20,7 @@ export interface ChordProSettings {
   tones: boolean;
   /** German note names for tones and keys */
   german: boolean;
-  /** reading view: chords as Nashville numbers */
+  /** reading view and chord editing: chords as Nashville numbers */
   numbers: boolean;
   /** convert German chord names when typing chords */
   germanInput: boolean;

@@ -100,7 +100,7 @@ export default class ChordProPlugin extends Plugin {
     this.addCommand({ id: "toggle-tones", name: ui.commands.toggleTones, callback: toggle("tones") });
     this.addCommand({ id: "toggle-fullscreen", name: ui.commands.toggleFullscreen, checkCallback: withView((v) => { void v.setFullscreen(!v.fullscreen); }, (v) => v.mode !== "source") });
     this.addCommand({ id: "toggle-german", name: ui.commands.toggleGerman, callback: toggle("german") });
-    this.addCommand({ id: "toggle-numbers", name: ui.commands.toggleNumbers, checkCallback: withView(toggle("numbers"), (v) => v.mode === "view") });
+    this.addCommand({ id: "toggle-numbers", name: ui.commands.toggleNumbers, checkCallback: withView(toggle("numbers"), (v) => v.mode !== "source") });
     this.addCommand({
       id: "export-pdf", name: ui.commands.exportPdf,
       checkCallback: withView((v) => { if (v.file) void this.pdf([v.file], v.file.basename); }, () => canExportPdf()),

@@ -80,7 +80,7 @@ try {
   await js(`${V}.setViewOffset(0)`);
   await js(`${V}.setMode("edit"); ${V}.openPop({ mode: "edit", li: 13, ci: 0 })`);
   t = await texts("chord editing", LEAF);
-  has(t, "Tonart", "Transponieren", "Vermutet, speichern", "Dur", "Moll", "Ändern", "Entfernen", "Rückgängig (Strg+Z)", "Leseansicht", "Quelltext", "Sieht nicht wie ein Akkordname aus", "Akkord ändern (Eingabe)", "Akkord, z. B. Em");
+  has(t, "Tonart", "Transponieren", "Vermutet, speichern", "Dur", "Moll", "Ändern", "Entfernen", "Rückgängig (Strg+Z)", "Leseansicht", "Quelltext", "Sieht nicht wie ein Akkordname aus", "Akkord ändern (Eingabe)", "Akkord, z. B. Em", "Stufen", de.view.numbersTip);
   await shot("de-edit");
   await js(`${V}.openPop({ mode: "add", li: 13, pos: 1 })`);
   has(await texts("adding a chord", `[${V}.popChordEl]`), "Hinzufügen", "Abbrechen", "Cursor einen Buchstaben nach links", "Cursor einen Buchstaben nach rechts");

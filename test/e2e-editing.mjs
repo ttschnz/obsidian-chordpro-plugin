@@ -1,6 +1,6 @@
 // End-to-end test of chord and lyrics editing with the pointer, in a real (isolated) Obsidian: the cursor where
-// a chord is added, double tap / double click to change lyrics, dragging chords and cancelling that; with a mouse
-// on desktop, with touch on an emulated phone and tablet.
+// a chord is added, double tap / double click to change lyrics, dragging chords and cancelling that, and all of it
+// with chord numbers on; with a mouse on desktop, with touch on an emulated phone and tablet.
 // Run: OBSIDIAN_HARNESS_TMP=<dir> node test/e2e-editing.mjs [--shots <dir>]  (after npm run build)
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,6 +41,12 @@ async function session(name, options, settings, fn) {
     visible: (sel) => js(`!!document.querySelector(${JSON.stringify(sel)})?.offsetParent`),
     /** the letter with a cursor before it, as [line, position] */
     cursor: (cls) => js(`(() => { const c = [...document.querySelectorAll(".cp-song .cp-ch.${cls}")]; if (c.length > 1) throw new Error("${cls}: " + c.length); return c.length ? [Number(c[0].closest(".cp-line").dataset.li), Number(c[0].dataset.pos)] : null; })()`),
+    /** what the song's chords show, with <sup> for raised parts; `li`: only those of that line */
+    chords: (li) => js(`[...document.querySelectorAll('.cp-song ${li === undefined ? "" : `.cp-line[data-li="${li}"] `}.cp-chord b')].map((e) => e.innerHTML).join(" ")`),
+    html: (sel) => js(`document.querySelector(${JSON.stringify(sel)}).innerHTML`),
+    field: () => js(`document.querySelector(".cp-pop input").value`),
+    palette: () => js(`[...document.querySelectorAll(".cp-pop-palette button")].map((b) => b.innerHTML).sort().join(" ")`),
+    settings: (s) => js(`(() => { const p = app.plugins.plugins["chordpro-songs"]; Object.assign(p.settings, ${JSON.stringify(s)}); p.refreshViews(); })()`),
     popField: () => js(`document.activeElement?.closest(".cp-pop") ? document.activeElement.tagName : null`),
     type: (text) => cdp("Input.insertText", { text }),
     key: async (key, modifiers = 0) => {
@@ -81,7 +87,133 @@ async function session(name, options, settings, fn) {
   if (error) throw error;
 }
 
+/** The chords of ORIGINAL as numbers. */
+const NUMBERS = "1 5/7 6- 4 1 5 1";
+/** The toolbar's key: its label or list, and what is written next to it. */
+const keyInfo = (t) => t.js(`(() => { const g = document.querySelector(".cp-toolbar .cp-group"); return [g.querySelector("select")?.value, ...[...g.querySelectorAll(":scope > .cp-muted")].map((e) => e.textContent)].join(" "); })()`);
+const chooseKey = (t, key) => t.js(`(() => { const s = document.querySelector(".cp-toolbar .cp-group select"); s.value = ${JSON.stringify(key)}; s.dispatchEvent(new Event("change")); })()`);
+const numbersToggle = async (t) => { const id = await t.js(`(() => { const l = [...document.querySelectorAll(".cp-toolbar .cp-toggle")].find((e) => e.textContent.includes("Numbers")); l.id = "numbers-toggle"; return l.id; })()`); return t.rect("#" + id + " input"); };
+
+/** Chord numbers while editing with the mouse. Leaves the song and the settings as they were. */
+async function desktopNumbers(t) {
+  const selected = () => t.html(".cp-selbar-label");
+  // ---- the toggle: numbers in the song, no change to the file
+  assert.equal(await t.chords(), "G D/F# Em C G D G");
+  await t.click(await numbersToggle(t));
+  await t.waitFor(async () => (await t.chords()) === NUMBERS, "numbers in chord editing");
+  assert.equal(await t.text(), ORIGINAL);
+  assert.equal(await t.js(`${V}.undoStack.length`), 0, "no undo step");
+
+  // ---- renaming: the popover has names, the song and the toolbar at the bottom numbers
+  await sleep(500);
+  await t.click(await t.chord(2, 1));
+  assert.equal(await selected(), "5/7");
+  await t.click(await t.chord(2, 1));
+  assert.equal(await t.field(), "D/F#");
+  assert.equal(await t.palette(), "C D D/F# Em G");
+  await t.shot("6-numbers-rename");
+  await t.key("Enter");
+  assert.equal(await t.text(), ORIGINAL, "confirmed unchanged");
+  await t.js(`${V}.openPop({ mode: "edit", li: 2, ci: 1 })`);
+  await t.js(`document.querySelector(".cp-pop input").value = ""`);
+  await t.type("D7/F#");
+  await t.key("Enter");
+  assert.equal(await t.line(2), "[G]Over the [D7/F#]morning field", "the file has the name");
+  assert.equal(await t.chords(2), "1 5<sup>7</sup>/7");
+  assert.equal(await selected(), "5<sup>7</sup>/7", "raised in the toolbar at the bottom");
+  // adding one from the palette
+  const p = await t.letter(3, 0);
+  await sleep(500);
+  await t.click(p);
+  await t.js(`[...document.querySelectorAll(".cp-pop-palette button")].find((b) => b.textContent === "Em").click()`);
+  assert.equal(await t.line(3), "[Em]" + LINES[1]);
+  assert.equal(await t.chords(3), "6- 6- 4");
+  await t.js(`${V}.undo()`);
+
+  // ---- dragging: the number at the pointer, its raised part neither cut off nor making it higher
+  const from = await t.chord(2, 1), to = await t.letter(4, 11);
+  await t.mouse("mousePressed", from.x, from.y);
+  await t.slide(from, to, false);
+  assert.equal(await t.html(".cp-ghost"), "5<sup>7</sup>/7");
+  const [ghost, sup] = [await t.rect(".cp-ghost"), await t.js(`(() => { const s = document.querySelector(".cp-ghost sup"), c = getComputedStyle(s), r = s.getBoundingClientRect(), all = document.createRange(); all.selectNodeContents(s); const x = all.getBoundingClientRect(); return { size: parseFloat(c.fontSize) / parseFloat(getComputedStyle(s.parentElement).fontSize), t: x.top, b: x.bottom, h: r.height }; })()`)];
+  assert.ok(sup.size < 0.8, "smaller");
+  assert.ok((sup.t + sup.b) / 2 < ghost.y - 1, "raised");
+  assert.ok(Math.abs(ghost.b - ghost.t - 15 * 1.3) < 1, `one line high: ${ghost.b - ghost.t}`);
+  await t.shot("7-numbers-drag");
+  const [li, pos] = await t.cursor("is-drop");
+  await t.mouse("mouseReleased", to.x, to.y);
+  assert.equal(li, 4);
+  assert.equal(await t.line(2), "[G]Over the morning field");
+  assert.equal(await t.line(4), pos < 11 ? LINES[2].slice(0, pos) + "[D7/F#]" + LINES[2].slice(pos) : LINES[2].slice(0, pos + 3) + "[D7/F#]" + LINES[2].slice(pos + 3));
+  assert.equal(await selected(), "5<sup>7</sup>/7", "still selected");
+  await t.js(`${V}.undo()`);
+  await t.js(`${V}.undo()`);
+  assert.equal(await t.text(), ORIGINAL);
+  console.log("✓ mouse: chord numbers; renaming, adding and dragging chords");
+
+  // ---- lyrics, and switching while they are typed: nothing is written
+  await t.js(`(() => { const v = ${V}; v.openPop({ mode: "text", li: 3 }); v.popText.value = "slowly the first light [G7]comes in"; v.popText.dispatchEvent(new Event("input")); })()`);
+  assert.equal(await t.chords(3), "6- 1<sup>7</sup> 4");
+  for (const shown of ["Em G7 C", "6- 1<sup>7</sup> 4"]) {
+    await t.click(await numbersToggle(t));
+    await t.waitFor(async () => (await t.chords(3)) === shown, `preview: ${shown}`);
+    assert.equal(await t.text(), ORIGINAL);
+    assert.ok(await t.visible(".cp-pop-text"), "the lyrics stay open");
+  }
+  await t.js(`${V}.cancelPop()`);
+  assert.equal(await t.chords(), NUMBERS);
+
+  // ---- the key: numbers follow at once, and so does the selected chord, though a {key} line comes in above it
+  assert.equal(await keyInfo(t), "G");
+  await t.js(`${V}.select(3, 0)`);
+  assert.equal(await selected(), "6-");
+  await chooseKey(t, "C");
+  assert.equal(await t.text(), ORIGINAL.replace("\n", "\n{key: C}\n"));
+  assert.equal(await t.chords(), "5 2/♯4 3- 1 5 2 5");
+  assert.equal(await selected(), "3-");
+  assert.equal(await t.js(`document.querySelector(".cp-chord.is-selected").textContent`), "3-");
+  await chooseKey(t, "Em");
+  assert.equal(await t.chords(), NUMBERS, "a minor key counts from its relative major");
+  assert.equal(await selected(), "6-");
+  assert.equal(await keyInfo(t), "Em (1 = G)");
+  await t.shot("8-numbers-minor");
+  // transposing the file changes the names, not the numbers
+  await t.click(await t.rect(`.cp-toolbar button[title^="Transpose the song a semitone up"]`));
+  assert.match(await t.text(), /^\{key: Fm\}$[^]*^\[Ab\]Over the \[Eb\/G\]morning field$/m);
+  assert.equal(await t.chords(), NUMBERS);
+  assert.equal(await keyInfo(t), "Fm (1 = A♭)");
+  while (await t.js(`${V}.undoStack.length`)) await t.js(`${V}.undo()`);
+  assert.equal(await t.text(), ORIGINAL);
+  console.log("✓ mouse: chord numbers follow the key");
+
+  // ---- German names: in the popover only, the song keeps its numbers
+  await t.settings({ german: true });
+  assert.equal(await t.chords(), NUMBERS);
+  await t.js(`${V}.select(2, 1); ${V}.openPop({ mode: "edit", li: 2, ci: 1 })`);
+  assert.equal(await t.field(), "D/Fis");
+  assert.equal(await t.palette(), "C D D/Fis Em G");
+  await t.js(`document.querySelector(".cp-pop input").value = ""`);
+  await t.type("H7");
+  await t.key("Enter");
+  assert.equal(await t.line(2), "[G]Over the [B7]morning field");
+  assert.equal(await selected(), "3<sup>7</sup>");
+  await t.js(`${V}.undo()`);
+  await t.settings({ german: false });
+
+  // ---- off again, with the command
+  await t.js(`app.commands.executeCommandById("chordpro-songs:toggle-numbers")`);
+  assert.equal(await t.chords(), "G D/F# Em C G D G");
+  await t.js(`${V}.select(2, 1)`);
+  assert.equal(await selected(), "D/F#");
+  await t.js(`${V}.select(null)`);
+  await t.js(`${V}.save()`);
+  assert.equal(t.disk(), ORIGINAL, "the file is as it was");
+  await t.js(`${V}.redoStack = []`);
+  console.log("✓ mouse: chord numbers with German names, and off again");
+}
+
 async function desktop(t) {
+  await desktopNumbers(t);
   // ---- the cursor follows the mouse, and stays where the chord is being added
   let p = await t.letter(3, 7);
   await t.mouse("mouseMoved", p.x, p.y, 0);
@@ -332,23 +464,67 @@ async function phone(t) {
   assert.equal(await t.text(), ORIGINAL);
   console.log("✓ touch: loupe while dragging; the shadow and the bar cancel");
 
-  // ---- the display settings: German names in the loupe and while typing lyrics; chord numbers are for the reading view only
-  const set = (s) => t.js(`(() => { const p = app.plugins.plugins["chordpro-songs"]; Object.assign(p.settings, ${JSON.stringify(s)}); p.refreshViews(); })()`);
-  await set({ german: true, numbers: true });
-  const [from, to] = [await t.chord(2, 1), await t.letter(3, 3)];
-  await t.touch("touchStart", from.x, from.y);
-  await t.slide(from, to, true);
-  assert.deepEqual((await inLoupe()).map((l) => [l.li, l.chords]), [[2, "G D/Fis?"], [3, "D/Fis* Em C"]]);
-  await t.slide(to, from, true);
-  await t.touch("touchEnd");
-  await t.js(`(() => { const v = ${V}; v.openPop({ mode: "text", li: 2 }); v.popText.value = "Now over the morning field"; v.popText.dispatchEvent(new Event("input")); })()`);
-  assert.equal(await t.js(`[...document.querySelectorAll('.cp-song .cp-line[data-li="2"] .cp-chord')].map((e) => e.textContent).join(" ")`), "G D/Fis");
-  await t.js(`${V}.finishText()`);
-  assert.equal(await t.line(2), "Now [G]over the [D/F#]morning field", "the file keeps the English names");
-  await t.js(`${V}.undo()`);
-  await set({ german: false, numbers: false });
+  // ---- the display settings, in the loupe and while typing lyrics: German names, and numbers instead of names
+  const shownAs = async (first, second) => {
+    const [from, to] = [await t.chord(2, 1), await t.letter(3, 3)];
+    await t.touch("touchStart", from.x, from.y);
+    await t.slide(from, to, true);
+    assert.deepEqual((await inLoupe()).map((l) => [l.li, l.chords]), [[2, `${first} ${second}?`], [3, second + (first === "G" ? "* Em C" : "* 6- 4")]]);
+    await t.slide(to, from, true);
+    await t.touch("touchEnd");
+    await t.js(`(() => { const v = ${V}; v.openPop({ mode: "text", li: 2 }); v.popText.value = "Now over the morning field"; v.popText.dispatchEvent(new Event("input")); })()`);
+    assert.equal(await t.chords(2), `${first} ${second}`);
+    await t.js(`${V}.finishText()`);
+    assert.equal(await t.line(2), "Now [G]over the [D/F#]morning field", "the file keeps the English names");
+    await t.js(`${V}.undo()`);
+  };
+  await t.settings({ german: true });
+  await shownAs("G", "D/Fis");
+  await t.settings({ numbers: true });
+  await shownAs("1", "5/7");
+  await t.settings({ german: false, numbers: false });
   assert.equal(await t.text(), ORIGINAL);
   console.log("✓ touch: German names and chord numbers");
+
+  // ---- chord numbers: the toggle, renaming by double tap, and dragging a number with a raised part
+  await t.tap(await numbersToggle(t));
+  await t.waitFor(async () => (await t.chords()) === NUMBERS, "numbers in chord editing");
+  assert.equal(await t.text(), ORIGINAL);
+  await sleep(400);
+  await t.tap(await t.chord(2, 1));
+  await t.waitFor(async () => (await t.html(".cp-selbar-label")) === "5/7", "number in the toolbar at the bottom");
+  await sleep(120);
+  await t.tap(await t.chord(2, 1));
+  assert.equal(await t.field(), "D/F#");
+  assert.equal(await t.palette(), "C D D/F# Em G");
+  await t.js(`document.querySelector(".cp-pop input").value = ""`);
+  await t.type("D7/F#");
+  await t.shot("6-numbers-rename");
+  await t.tap(await t.rect(".cp-pop-form .mod-cta"));
+  await t.waitFor(async () => (await t.line(2)) === "[G]Over the [D7/F#]morning field", "renamed");
+  assert.equal(await t.chords(2), "1 5<sup>7</sup>/7");
+  assert.equal(await t.html(".cp-selbar-label"), "5<sup>7</sup>/7");
+  await sleep(400);
+  const [seventh, there] = [await t.chord(2, 1), await t.letter(3, 3)];
+  await t.touch("touchStart", seventh.x, seventh.y);
+  await t.slide(seventh, there, true);
+  assert.deepEqual((await inLoupe()).map((l) => [l.li, l.chords]), [[2, "1 57/7?"], [3, "57/7* 6- 4"]]);
+  assert.equal(await t.html(".cp-loupe .cp-chord.is-moving b"), "5<sup>7</sup>/7");
+  await t.shot("7-numbers-drag");
+  await t.touch("touchEnd");
+  assert.equal(await t.line(2), "[G]Over the morning field");
+  assert.match(await t.line(3), /^slo?w?l?\[D7\/F#\]/, "the file has the name");
+  assert.match(await t.chords(3), /^5<sup>7<\/sup>\/7 6- 4$/);
+  // the key, on the phone too
+  await chooseKey(t, "D");
+  assert.match(await t.chords(4), /^1<sup>7<\/sup>\/3 2- ♭7$/);
+  while (await t.js(`${V}.undoStack.length`)) await t.js(`${V}.undo()`);
+  assert.equal(await t.text(), ORIGINAL);
+  await t.tap(await numbersToggle(t));
+  await t.waitFor(async () => (await t.chords()) === "G D/F# Em C G D G", "names again");
+  assert.equal(await t.text(), ORIGINAL);
+  await sleep(400);
+  console.log("✓ touch: renaming and dragging with chord numbers");
 
   // ---- scrolling the song isn't a tap
   p = await t.letter(11, 4);

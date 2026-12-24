@@ -63,9 +63,18 @@ export function tonesEl(name: string, german?: boolean): HTMLElement | null {
   return span;
 }
 
-/** Fill `parent` with a chord as a number, the raised parts (the 7 of 5⁷) as superscript. */
-function appendNumber(parent: HTMLElement, parts: th.NumberPart[]): void {
-  for (const p of parts) {
+/**
+ * Fill `parent` with chord `name` of the document as the song shows it: by its name, transposed and in German
+ * if `opts` say so, or as a number, with the raised parts (the 7 of 5⁷) as superscript.
+ */
+export function renderChord(parent: HTMLElement, name: string, opts: RenderOptions): void {
+  const number = opts.chordNumber?.(name);
+  if (!number) {
+    const shown = opts.chordName?.(name) ?? name;
+    parent.append(opts.german ? th.germanChord(shown) : shown);
+    return;
+  }
+  for (const p of number) {
     if (p.sup) el(parent, "sup", null, p.text);
     else parent.append(p.text);
   }
@@ -118,7 +127,6 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
 
 /** Render lyric line `li`. */
 export function renderLyric(line: cp.LyricLine, li: number, opts: RenderOptions): HTMLElement {
-  const show = opts.chordName ?? ((n: string) => n);
   const div = el(null, "div", "cp-line");
   div.dataset.li = String(li);
   const { text: t, chords } = line;
@@ -144,11 +152,8 @@ export function renderLyric(line: cp.LyricLine, li: number, opts: RenderOptions)
         ch.classList.add("cp-annotation");
         el(ch, "b", null, c.name.slice(1));
       } else {
-        const name = show(c.name);
-        const number = opts.chordNumber?.(c.name);
-        if (number) appendNumber(el(ch, "b"), number);
-        else el(ch, "b", null, opts.german ? th.germanChord(name) : name);
-        if (opts.tones) { const te = tonesEl(name, opts.german); if (te) ch.append(te); }
+        renderChord(el(ch, "b"), c.name, opts);
+        if (opts.tones) { const te = tonesEl(opts.chordName?.(c.name) ?? c.name, opts.german); if (te) ch.append(te); }
       }
       if (opts.interactive) {
         ch.dataset.li = String(li);

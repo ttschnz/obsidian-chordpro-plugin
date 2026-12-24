@@ -92,7 +92,7 @@ try {
   await js(`${V}.setViewOffset(0)`);
   console.log("✓ reading view: clicks inert, transposition display-only");
 
-  // ---- chord numbers: counted from the key, the same when transposed, reading view only
+  // ---- chord numbers: counted from the key, the same when transposed, in the reading view and in chord editing
   const chordsShown = () => js(`[...document.querySelectorAll(".cp-chord b")].map((e) => e.innerHTML).join(" ")`);
   const numbersToggle = `[...document.querySelectorAll(".cp-toggle")].find((l) => l.textContent.includes("Numbers"))`;
   const lineHeight = () => js(`document.querySelector(".cp-mode-view .cp-line").getBoundingClientRect().height`);
@@ -115,17 +115,27 @@ try {
   assert.equal(await chordsShown(), "4 1 6-");
   assert.equal(await keyInfo(), "B minor (1 = D)");
   await js(`${V}.setViewData(${JSON.stringify(ORIGINAL)}, false)`);
+  // the same setting in chord editing, with its own toggle; the command works in both, not in source mode
   await js(`${V}.setMode("edit")`);
-  assert.equal(await chordsShown(), "G D Bm", "chord editing shows the names in the file");
-  assert.equal(await js(`!!${numbersToggle}`), false, "no numbers toggle in chord editing");
+  assert.equal(await chordsShown(), "1 5 3-", "numbers in chord editing");
+  assert.equal(await js(`${numbersToggle}.querySelector("input").checked`), true);
+  await js(`${numbersToggle}.querySelector("input").click()`);
+  assert.equal(await chordsShown(), "G D Bm");
+  const numbersCommand = () => js(`(app.workspace.setActiveLeaf(${V}.leaf), app.commands.executeCommandById("chordpro-songs:toggle-numbers"))`);
+  await numbersCommand();
+  assert.equal(await chordsShown(), "1 5 3-", "command in chord editing");
+  await js(`${V}.setMode("source")`);
+  await numbersCommand();
+  assert.equal(await js(`app.plugins.plugins["chordpro-songs"].settings.numbers`), true, "no command in source mode");
+  assert.ok((await js(`document.querySelector(".cp-source .cm-content").textContent`)).includes("[Bm]wird"), "source mode shows the names");
   await js(`${V}.setMode("view")`);
   assert.equal(await chordsShown(), "1 5 3-");
-  await js(`app.workspace.setActiveLeaf(${V}.leaf); app.commands.executeCommandById("chordpro-songs:toggle-numbers")`);
-  await waitFor(async () => (await chordsShown()) === "G D Bm", "numbers off again");
+  await numbersCommand();
+  assert.equal(await chordsShown(), "G D Bm", "command in the reading view");
   assert.equal(await js(`app.plugins.plugins["chordpro-songs"].settings.numbers`), false);
   await js(`${V}.save()`);
   assert.equal(disk(SONG), ORIGINAL, "file unchanged by chord numbers");
-  console.log("✓ reading view: chord numbers");
+  console.log("✓ chord numbers in the reading view and in chord editing");
 
   // ---- text size: zoom buttons and reset
   const zoomLabel = () => js(`document.querySelector(".cp-toolbar .cp-zoom-reset")?.textContent`);

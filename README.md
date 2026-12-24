@@ -38,6 +38,7 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
   - Double-click or double-tap a chord to rename it, or a line to change its lyrics. The chords stay with their words, and chords typed in brackets (`[Em]`) are added. **Enter**, **Done** or a click elsewhere keeps the change; **Esc** or **Cancel** drops it.
   - Drag a chord to move it, also into another line. A dashed shadow stays where it was: drop the chord there, or on the bar at the bottom, and nothing changes. **Esc** cancels too. On touch screens, a magnifier above your finger shows the line under it as it will be, with its chords and the shadow.
   - With German names on, chords are shown and typed in German (H, B, fis); the file keeps the English names.
+  - With numbers on, the song shows [chord numbers](#chord-numbers). You still type chord names, and the file keeps them.
   - The selected chord can be moved with the keyboard:
 
     | Keys | Action |
@@ -67,7 +68,7 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 
 ## Chord numbers
 
-**Numbers** in the reading view's toolbar shows chords as numbers instead of names (the Nashville number system). The number is the step of the major scale the chord is built on, counted from the key of the song. A song has the same numbers in every key, so you can play it in any key from the same sheet.
+**Numbers** in the toolbar of the reading view and of chord editing shows chords as numbers instead of names (the Nashville number system). The number is the step of the major scale the chord is built on, counted from the key of the song. A song has the same numbers in every key, so you can play it in any key from the same sheet.
 
 | Key | 1 | 2- | 3- | 4 | 5 | 6- | 7° |
 |---|---|---|---|---|---|---|---|
@@ -77,8 +78,8 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 - Roots outside the major scale get an accidental: F in G major is ♭7.
 - A dash means minor: Em in G major is 6-. Diminished chords have a °, augmented ones a <sup>+</sup>. The rest of the chord is raised: D7 is 5<sup>7</sup>, Em7 is 6-<sup>7</sup>. The bass of a slash chord is a number too: G/B is 1/3.
 - Minor keys count from their relative major, as is usual in Nashville charts: in A minor, C is 1, so Am is 6-, F is 4, G is 5 and E7 is 3<sup>7</sup>. The toolbar then shows which note is 1.
-- The key is the song's first `{key}`. Without one it is guessed from the chords; if the guess is wrong, set **Key** in chord editing.
-- Chord tones stay note names, in the key set with **Play in**. Chord editing, the source and exported PDFs keep the chord names.
+- The key is the song's first `{key}`. Without one it is guessed from the chords, and changing chords can change the guess and all numbers with it. **Key** in chord editing sets it.
+- Chord tones stay note names, in the key set with **Play in**. In chord editing, you add and rename chords by name. The file, source mode and exported PDFs keep the chord names.
 
 ## Song properties and Bases
 

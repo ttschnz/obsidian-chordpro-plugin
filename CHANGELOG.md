@@ -18,10 +18,10 @@ The release workflow uses the section of the released version as the GitHub rele
   centred. It is no longer scaled up to fill the screen, which made the text of short songs far too large.
 - Tags (`{meta: tags …}`) no longer show in the reading view and in chord editing, only in source mode.
   They still work as properties.
-- **Chord numbers**: the reading view can show chords as Nashville numbers, counted from the song's key:
-  G, C, D7 and Em in G major are 1, 4, 5⁷ and 6-. Minor keys count from their relative major. Switch it with
-  "Numbers" in the toolbar, in the settings or with the command "Reading view: toggle chord numbers". Files
-  keep the chord names.
+- **Chord numbers**: the reading view and chord editing can show chords as Nashville numbers, counted from
+  the song's key: G, C, D7 and Em in G major are 1, 4, 5⁷ and 6-. Minor keys count from their relative major.
+  Switch it with "Numbers" in the toolbar, in the settings or with the command "Toggle chord numbers". You
+  still type chord names, and files keep them.
 - The key F♯ major (`{key: F#}`, or F♯ picked as the key to play in or transpose to) is no longer read as
   F major. The same goes for C♯ major, and for keys written with the characters ♯ and ♭.
 - Chord editing, especially on touch screens:
@@ -36,6 +36,8 @@ The release workflow uses the section of the released version as the GitHub rele
   - Phones: Obsidian's navigation bar no longer covers the chord toolbar, dragging a chord down no longer
     opens the command palette, and the popover has a button to close it.
   - Tablets: the columns stay as they are while the on-screen keyboard is open.
+- Chord editing: setting the key of a song without one keeps the selected chord selected. Before, the
+  selection jumped to the line above.
 - Closing a song right after editing it saves it at once, not only up to two seconds later.
 
 ## 0.1.3

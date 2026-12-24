@@ -7,7 +7,7 @@ import { TextFileView, Platform, setIcon, Notice } from "obsidian";
 import type { TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import * as cp from "./chordpro.ts";
 import * as th from "./theory.ts";
-import { renderLyric, renderSong } from "./render.ts";
+import { renderChord, renderLyric, renderSong } from "./render.ts";
 import type { ChordRef, RenderOptions } from "./render.ts";
 import { createSourceEditor } from "./source-editor.ts";
 import type { SourceEditor } from "./source-editor.ts";
@@ -412,7 +412,7 @@ export class ChordProView extends TextFileView {
       interactive: !view,
       sel: this.sel,
       chordName: view ? this.viewTransposer() : null,
-      chordNumber: view ? this.viewNumbers() : null,
+      chordNumber: this.chordNumbers(),
       tones: s.tones,
       german: s.german,
     };
@@ -768,8 +768,11 @@ export class ChordProView extends TextFileView {
     else if (!this.fitted) sc.scrollBy({ top: dir * (sc.clientHeight - 40), behavior: "smooth" });
   }
 
-  /** A chord name of the file as the song shows it. */
-  chordLabel(name: string): string { return this.plugin.settings.german ? th.germanChord(name) : name; }
+  /** Show chord `ci` of line `li` in `el`, outside the song, as the song shows it. */
+  private showChord(el: HTMLElement, li: number, ci: number): void {
+    el.empty();
+    renderChord(el, this.line(li)?.chords[ci]?.name ?? "", this.renderOptions());
+  }
 
   chordNames(): string[] {
     return this.doc.lines.filter((l) => l.type === "lyric").flatMap((l) => l.chords.map((c) => c.name));
@@ -792,8 +795,8 @@ export class ChordProView extends TextFileView {
     return th.transposer(key, th.shiftKey(key, off));
   }
 
-  /** Chords as numbers in the key the song is written in: they are the same in every key it is played in. */
-  viewNumbers(): ((name: string) => th.NumberPart[] | null) | null {
+  /** With numbers on: chords as numbers in the key the song is written in. They are the same in every key it is played in. */
+  chordNumbers(): ((name: string) => th.NumberPart[] | null) | null {
     if (!this.plugin.settings.numbers) return null;
     const { key } = this.currentKey();
     return key && th.chordNumbers(key);
@@ -826,19 +829,19 @@ export class ChordProView extends TextFileView {
       keyGroup.createSpan({ cls: "cp-label", text: shown ? keyLabel(shown, g) : ui.view.noChords });
       if (key && off) keyGroup.createSpan({ cls: "cp-muted", text: ui.view.writtenIn(keyLabel(key, g)) });
       else if (key && !declared) keyGroup.createSpan({ cls: "cp-muted", text: ui.view.keyGuessed });
-      // in minor keys the numbers don't start at the tonic
-      if (shown?.minor && s.numbers) keyGroup.createSpan({ cls: "cp-muted", text: ui.view.numberOne(th.prettyNote(th.majorTonic(shown), g)) });
     } else {
       keyGroup.createSpan({ cls: "cp-label", text: ui.view.key });
       const sel = keyGroup.createEl("select", { cls: "dropdown" });
       keyOptions(sel, key, g);
-      sel.onchange = () => { const k = th.parseKey(sel.value); if (k) this.change((doc) => setKeyDirective(doc, k)); };
+      sel.onchange = () => { const k = th.parseKey(sel.value); if (k) this.setKey(k); };
       if (!declared) {
         const b = keyGroup.createEl("button", { cls: "cp-link", text: ui.view.saveGuessedKey });
         b.title = ui.view.saveGuessedKeyTip;
-        b.onclick = () => this.change((doc) => setKeyDirective(doc, key));
+        b.onclick = () => this.setKey(key);
       }
     }
+    // in minor keys the numbers don't start at the tonic
+    if (shown?.minor && s.numbers) keyGroup.createSpan({ cls: "cp-muted", text: ui.view.numberOne(th.prettyNote(th.majorTonic(shown), g)) });
     if (shown) keyGroup.append(signatureEl(shown, s.clef, g, () => {
       s.clef = s.clef === "bass" ? "treble" : "bass";
       void this.plugin.saveSettings();
@@ -877,7 +880,7 @@ export class ChordProView extends TextFileView {
     toggle(opts, ui.view.tones, s.tones, ui.view.tonesTip, (v) => { s.tones = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
     toggle(opts, ui.view.columns, s.columns, ui.view.columnsTip, (v) => { s.columns = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
     toggle(opts, ui.view.german, s.german, ui.view.germanTip, (v) => { s.german = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
-    if (view) toggle(opts, ui.view.numbers, s.numbers, ui.view.numbersTip, (v) => { s.numbers = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
+    toggle(opts, ui.view.numbers, s.numbers, ui.view.numbersTip, (v) => { s.numbers = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
 
     const right = bar.createDiv("cp-group cp-right");
     this.pagerEl = right.createDiv("cp-pager");
@@ -970,6 +973,15 @@ export class ChordProView extends TextFileView {
   }
   undo(): void { this.finishText(); const prev = this.undoStack.pop(); if (prev !== undefined) { this.redoStack.push(cp.serialize(this.doc)); this.restore(prev); } }
   redo(): void { this.finishText(); const next = this.redoStack.pop(); if (next !== undefined) { this.undoStack.push(cp.serialize(this.doc)); this.restore(next); } }
+
+  /** Write {key} into the file. That may add a line above the selected chord, which stays selected. */
+  setKey(key: th.Key): void {
+    this.change((doc) => {
+      const line = this.sel && this.line(this.sel.li);
+      setKeyDirective(doc, key);
+      if (this.sel && line) this.sel = { li: doc.lines.indexOf(line), ci: this.sel.ci };
+    });
+  }
 
   transposeFile(target: th.Key | null): void {
     const { key, declared } = this.currentKey();
@@ -1150,7 +1162,8 @@ export class ChordProView extends TextFileView {
     this.popGermanRow.toggle(!s.german); // the song shows German names: the popover always reads them too
     this.popPalette.empty();
     for (const name of cp.chordPalette(this.doc).slice(0, 24)) {
-      const b = this.popPalette.createEl("button", { text: this.chordLabel(name), attr: { type: "button" } });
+      // (names also while the song shows numbers, like the field: chords are typed by name)
+      const b = this.popPalette.createEl("button", { text: s.german ? th.germanChord(name) : name, attr: { type: "button" } });
       b.onclick = () => this.applyPop(name);
     }
     this.popEl.show();
@@ -1293,7 +1306,7 @@ export class ChordProView extends TextFileView {
     }
     const sel = this.mode === "edit" && !this.drag?.moving ? this.selectedEl() : null;
     this.selBarEl.toggle(!!sel);
-    if (sel && this.sel) this.selLabel.setText(this.chordLabel(this.line(this.sel.li)?.chords[this.sel.ci]?.name ?? ""));
+    if (sel && this.sel) this.showChord(this.selLabel, this.sel.li, this.sel.ci);
   }
 
   // -------------------------------------------------------- pointer / drag
@@ -1383,7 +1396,7 @@ export class ChordProView extends TextFileView {
     this.dropBarEl.show();
     d.el.addClass("is-dragging");
     d.ghost = this.contentEl.createDiv(d.touch ? "cp-ghost cp-loupe" : "cp-ghost");
-    if (!d.touch) d.ghost.setText(this.chordLabel(this.line(d.li)?.chords[d.ci]?.name ?? ""));
+    if (!d.touch) this.showChord(d.ghost, d.li, d.ci);
   }
 
   private dragTo(d: ChordDrag, x: number, y: number): void {
