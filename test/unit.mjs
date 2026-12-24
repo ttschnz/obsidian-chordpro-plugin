@@ -45,6 +45,28 @@ test("insert / move / remove", () => {
   assert.equal(cp.serializeLine(l), "Hallo [D]Welt");
 });
 
+test("editing lyrics: chords stay with their letters", () => {
+  const edit = (raw, text) => cp.serializeLine(cp.editLyrics(cp.parseLyric(raw), text));
+  const line = "[G]Grünes das [D]Land[A]";
+  assert.equal(edit(line, "Grünes das Land"), line);
+  assert.equal(edit(line, "O grünes das Land"), "O [G]grünes das [D]Land[A]");
+  assert.equal(edit(line, "Grünes, weites das Land"), "[G]Grünes, weites das [D]Land[A]");
+  assert.equal(edit(line, "Grünes das schöne Land"), "[G]Grünes das schöne [D]Land[A]");
+  assert.equal(edit(line, "Grünes das Meer"), "[G]Grünes das [D]Meer[A]"); // another word in its place
+  assert.equal(edit(line, "Grünes Land"), "[G]Grünes [D]Land[A]");
+  assert.equal(edit(line, "Grünes das"), "[G]Grünes das[D][A]"); // its word deleted: at the end
+  assert.equal(edit(line, "Grünes das Land heute"), "[G]Grünes das [D]Land[A] heute");
+  // corrections at both ends don't disturb the chord between them
+  assert.equal(edit("teh green [D]hills of hoem", "the green hills of home"), "the green [D]hills of home");
+  // chords typed into the text; several chords on one letter keep their order
+  assert.equal(edit("Hallo [G][D]Welt", "Hal[C]lo schöne Welt"), "Hal[C]lo schöne [G][D]Welt");
+  assert.equal(edit("[A][D]", "la"), "[A][D]la");
+  assert.equal(edit("[G]Hallo", ""), "[G]");
+  const l = cp.parseLyric(line);
+  cp.editLyrics(l, "x");
+  assert.equal(cp.serializeLine(l), line, "the line itself is not changed");
+});
+
 test("chord-only line", () => {
   const l = cp.parseLyric("[A][D][E][A]");
   assert.equal(l.text, "");

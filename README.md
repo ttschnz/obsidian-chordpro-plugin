@@ -10,7 +10,7 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 - **Search song text**: find songs by a few words of the lyrics, title or artist. Chords, accents and syllable hyphens don't get in the way (`uber allem` finds "ü[C]ber allem"), and the song opens at the matching line. It searches the songs folder set in the settings (default `songs`) and its subfolders. Obsidian's own search only looks inside Markdown files, so this is a separate search.
 - **Three modes**, switched with the buttons in the tab header:
   - **Reading view**: display only. Transpose for playing, chord tones, German note names (H for B, B for B♭, Fis for F♯) and chord numbers (1, 4, 5 for G, C, D in G major) change only what you see, never the file.
-  - **Chord editing**: click a letter to add a chord, drag chords to move them, or select one and use the keyboard or the toolbar at the bottom.
+  - **Chord editing**: click a letter to add a chord, drag chords to move them, or select one and use the keyboard or the toolbar at the bottom. Double-click a line to change its lyrics. Made for touch screens too.
   - **Source**: the raw ChordPro text, with chords and directives highlighted.
 - **English and German**: the plugin uses Obsidian's language (see [Translations](#translations) to add one).
 - **Theory help**:
@@ -34,8 +34,9 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 - **Search song text**: the magnifier button in the ribbon, or the command **Search song text**.
 - **New song**: right-click a folder → **New song**, or run the command **New song**.
 - **Chord editing**:
-  - Click a letter to add a chord there. Double-click a chord to rename it.
-  - Drag a chord to move it, also into another line.
+  - Click or tap a letter to add a chord there. A cursor shows the place; the arrows in the popover move it by one letter, and so does clicking another letter.
+  - Double-click or double-tap a chord to rename it, or a line to change its lyrics. The chords stay with their words, and chords typed in brackets (`[Em]`) are added. **Enter**, **Done** or a click elsewhere keeps the change; **Esc** or **Cancel** drops it.
+  - Drag a chord to move it, also into another line. A dashed shadow stays where it was: drop the chord there, or on the bar at the bottom, and nothing changes. **Esc** cancels too. On touch screens, a magnifier above your finger shows the line under it as it will be, with its chords and the shadow.
   - With German names on, chords are shown and typed in German (H, B, fis); the file keeps the English names.
   - The selected chord can be moved with the keyboard:
 
@@ -170,7 +171,7 @@ End-to-end tests run the plugin in a real, isolated Obsidian (Linux, needs `obsi
 ```sh
 OBSIDIAN_HARNESS_TMP=/tmp/cp-test npm run test:e2e   # also: node test/paging.mjs, test/fullscreen.mjs,
                                                      # test/engine-download.mjs, test/e2e-pdf-wasm.mjs,
-                                                     # test/e2e-bases.mjs, test/e2e-language.mjs
+                                                     # test/e2e-bases.mjs, test/e2e-language.mjs, test/e2e-editing.mjs
 npm run test:pdf                                     # built-in engine vs the chordpro program, PDF by PDF (development only)
 ```
 

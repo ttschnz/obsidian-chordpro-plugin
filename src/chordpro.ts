@@ -184,6 +184,48 @@ export function moveChord(from: LyricLine, idx: number, to: LyricLine, pos: numb
   return insertChord(to, pos, c.name);
 }
 
+/**
+ * The line with its lyrics changed to `text`. Every chord stays with its letter; the chord of a
+ * deleted letter stays between the letters around it. `[chords]` typed into the text become chords.
+ */
+export function editLyrics(line: LyricLine, text: string): LyricLine {
+  const old = line.text;
+  const kept = keptLetters(old, text);
+  const chords = line.chords.map((c) => {
+    const pos = Math.min(c.pos, old.length);
+    if (kept[pos] >= 0) return { pos: kept[pos], name: c.name };
+    let before = pos - 1, after = pos + 1;
+    while (before >= 0 && kept[before] < 0) before--;
+    while (after < old.length && kept[after] < 0) after++;
+    const from = before < 0 ? 0 : kept[before] + 1;
+    return { pos: Math.min(from + pos - before - 1, after < old.length ? kept[after] : text.length), name: c.name };
+  });
+  return parseLyric(serializeLine({ type: "lyric", text, chords }));
+}
+
+/** For every letter of `a` its index in `b`, or -1 if it is gone (by their longest common subsequence, ignoring case). */
+function keptLetters(a: string, b: string): number[] {
+  const lower = (s: string) => Array.from({ length: s.length }, (_, i) => s[i].toLowerCase());
+  const la = lower(a), lb = lower(b);
+  const kept = new Array<number>(a.length).fill(-1);
+  let start = 0, endA = a.length, endB = b.length;
+  while (start < endA && start < endB && la[start] === lb[start]) { kept[start] = start; start++; }
+  while (endA > start && endB > start && la[endA - 1] === lb[endB - 1]) kept[--endA] = --endB;
+  // len[i][j]: the most letters a[i…] and b[j…] have in common, in order
+  const len = Array.from({ length: endA - start + 1 }, () => new Array<number>(endB - start + 1).fill(0));
+  for (let i = endA - start - 1; i >= 0; i--) {
+    for (let j = endB - start - 1; j >= 0; j--) {
+      len[i][j] = la[start + i] === lb[start + j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+    }
+  }
+  for (let i = 0, j = 0; i < endA - start && j < endB - start;) {
+    if (la[start + i] === lb[start + j]) { kept[start + i] = start + j; i++; j++; }
+    else if (len[i + 1][j] >= len[i][j + 1]) i++;
+    else j++;
+  }
+  return kept;
+}
+
 /** Start of the next / previous word relative to pos. */
 export function wordJump(text: string, pos: number, dir: number): number {
   if (dir > 0) {

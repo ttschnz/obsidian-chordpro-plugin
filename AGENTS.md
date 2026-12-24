@@ -63,7 +63,7 @@ npm test                                            # parser/serializer round tr
 OBSIDIAN_HARNESS_TMP=/tmp/cp-test node test/e2e.mjs # real Obsidian (Xvfb), temporary vault only
 ```
 
-Other end-to-end tests: `test/paging.mjs`, `test/fullscreen.mjs`, `test/engine-download.mjs`, `test/e2e-pdf-wasm.mjs`, `test/e2e-bases.mjs` and `test/e2e-language.mjs` (German UI; `--list` prints all visible text). `npm run test:pdf` compares the built-in engine with native `chordpro`. The harness never touches the user's Obsidian config or vaults: it uses a temporary `--user-data-dir` and HOME. Don't start `obsidian` any other way.
+Other end-to-end tests: `test/paging.mjs`, `test/fullscreen.mjs`, `test/engine-download.mjs`, `test/e2e-pdf-wasm.mjs`, `test/e2e-bases.mjs`, `test/e2e-editing.mjs` (chord and lyrics editing with mouse and touch) and `test/e2e-language.mjs` (German UI; `--list` prints all visible text). `npm run test:pdf` compares the built-in engine with native `chordpro`. The harness never touches the user's Obsidian config or vaults: it uses a temporary `--user-data-dir` and HOME. Don't start `obsidian` any other way.
 
 ## Releasing
 

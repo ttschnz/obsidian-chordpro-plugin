@@ -77,9 +77,8 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
   let box = root;
   let verseNo = 0;
   let inBody = false; // after the first section or lyric line; comments before it belong to the header
-  const show = opts.chordName ?? ((n: string) => n);
   doc.lines.forEach((line, li) => {
-    if (line.type === "lyric") { inBody = true; box.append(renderLyric(line, li, opts, show)); return; }
+    if (line.type === "lyric") { inBody = true; box.append(renderLyric(line, li, opts)); return; }
     if (line.type === "blank") { if (box !== root) el(box, "div", "cp-blank"); return; }
     if (line.type === "raw") { el(box, "div", "cp-raw", line.raw); return; }
     if (line.type === "comment") { if (opts.interactive) el(box, "div", "cp-directive", line.raw.trim()); return; }
@@ -117,7 +116,9 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
   });
 }
 
-function renderLyric(line: cp.LyricLine, li: number, opts: RenderOptions, show: (name: string) => string): HTMLElement {
+/** Render lyric line `li`. */
+export function renderLyric(line: cp.LyricLine, li: number, opts: RenderOptions): HTMLElement {
+  const show = opts.chordName ?? ((n: string) => n);
   const div = el(null, "div", "cp-line");
   div.dataset.li = String(li);
   const { text: t, chords } = line;

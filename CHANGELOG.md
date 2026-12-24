@@ -24,6 +24,19 @@ The release workflow uses the section of the released version as the GitHub rele
   keep the chord names.
 - The key F♯ major (`{key: F#}`, or F♯ picked as the key to play in or transpose to) is no longer read as
   F major. The same goes for C♯ major, and for keys written with the characters ♯ and ♭.
+- Chord editing, especially on touch screens:
+  - A **cursor** shows where a chord is added: under the mouse, and after a click or tap. In the popover,
+    arrows move it by one letter; clicking another letter moves it and keeps what you typed.
+  - **Double-click or double-tap a line to change its lyrics**; the chords stay with their words.
+    Double-tapping a chord renames it, as double-clicking did.
+  - Dragging a chord leaves a dashed **shadow** in its place. Dropping the chord there, or on the new bar
+    at the bottom, changes nothing, and Esc cancels the drag. On touch screens, a magnifier shows the line
+    under your finger as it will be, with its other chords and the shadow. A chord moves exactly as far as
+    the pointer, wherever you grabbed it.
+  - Phones: Obsidian's navigation bar no longer covers the chord toolbar, dragging a chord down no longer
+    opens the command palette, and the popover has a button to close it.
+  - Tablets: the columns stay as they are while the on-screen keyboard is open.
+- Closing a song right after editing it saves it at once, not only up to two seconds later.
 
 ## 0.1.3
 

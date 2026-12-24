@@ -82,6 +82,27 @@ try {
   t = await texts("chord editing", LEAF);
   has(t, "Tonart", "Transponieren", "Vermutet, speichern", "Dur", "Moll", "Ändern", "Entfernen", "Rückgängig (Strg+Z)", "Leseansicht", "Quelltext", "Sieht nicht wie ein Akkordname aus", "Akkord ändern (Eingabe)", "Akkord, z. B. Em");
   await shot("de-edit");
+  await js(`${V}.openPop({ mode: "add", li: 13, pos: 1 })`);
+  has(await texts("adding a chord", `[${V}.popChordEl]`), "Hinzufügen", "Abbrechen", "Cursor einen Buchstaben nach links", "Cursor einen Buchstaben nach rechts");
+  await js(`${V}.openPop({ mode: "text", li: 13 })`);
+  has(await texts("editing lyrics", `[${V}.popTextEl]`), "Liedtext dieser Zeile", "Fertig", "Abbrechen");
+  await js(`${V}.cancelPop()`);
+  // dragging a chord, with the mouse and on a touch screen: moved a little, then back
+  const at = await js(`(() => { const r = document.querySelector('.cp-chord[data-li="13"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 5 }; })()`);
+  const dragging = `document.querySelectorAll(".cp-dropbar, .cp-ghost")`;
+  const mouse = (type, dx, buttons) => ob.cdp("Input.dispatchMouseEvent", { type, x: at.x + dx, y: at.y, button: "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
+  await mouse("mousePressed", 0, 1);
+  await mouse("mouseMoved", 20, 1);
+  has(await texts("dragging, mouse", dragging), "Zum Abbrechen hier loslassen oder Esc drücken");
+  await mouse("mouseMoved", 0, 1);
+  await mouse("mouseReleased", 0, 0);
+  const touch = (type, dx) => ob.cdp("Input.dispatchTouchEvent", { type, touchPoints: dx === undefined ? [] : [{ x: at.x + dx, y: at.y }] });
+  await touch("touchStart", 0);
+  await touch("touchMove", 20);
+  await touch("touchMove", 0);
+  await waitFor(() => js(`!!document.querySelector(".cp-loupe-home")`), "loupe over the shadow");
+  has(await texts("dragging, touch", dragging), "Zum Abbrechen hier loslassen", "Bleibt hier");
+  await touch("touchEnd");
   await js(`${V}.closePop(); ${V}.transposeFile({ tonic: { letter: "G", acc: 0 }, minor: false })`);
   has(await texts("notice", `document.querySelectorAll(".notice")`), "Transponiert nach G-Dur");
   await js(`${V}.undo(); ${V}.setMode("source")`);

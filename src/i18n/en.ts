@@ -121,7 +121,7 @@ export const en = {
     noAccidentals: "no ♯/♭",
   },
 
-  /** adding, changing and moving chords: the popover and the bar at the bottom */
+  /** adding, changing and moving chords, and changing lyrics: the popover and the bar at the bottom */
   chord: {
     placeholder: "Chord, e.g. Em",
     add: "Add",
@@ -129,6 +129,17 @@ export const en = {
     remove: "Remove",
     germanNames: "German names (h→Bm, B→Bb, fis→F#m)",
     notAChord: "Doesn't look like a chord name",
+    /** buttons that move the place of the chord being added */
+    cursorLeft: "Cursor one letter left",
+    cursorRight: "Cursor one letter right",
+    /** the field with the lyrics of one line (for screen readers), and its button */
+    lyrics: "Lyrics of this line",
+    done: "Done",
+    /** the bar at the bottom while a chord is dragged, on touch screens and with a mouse */
+    dropToCancel: "Drop here to cancel",
+    dropOrEscToCancel: "Drop here or press Esc to cancel",
+    /** next to the dragged chord when dropping it changes nothing */
+    staysHere: "Stays here",
     previousWord: "Previous word (Shift+←)",
     left: "One letter left (←)",
     right: "One letter right (→)",

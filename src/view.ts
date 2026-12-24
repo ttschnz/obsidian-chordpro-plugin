@@ -1,13 +1,14 @@
 // The view for .cho files. Three modes, like Obsidian's own:
 //   view   – read only; transpose / chord tones / German names / numbers change only the display
-//   edit   – click to add chords, drag / keys to move, rename, remove (saved to the file)
+//   edit   – click to add chords, drag / keys to move, rename, remove; double-click a line
+//            to change its lyrics (saved to the file)
 //   source – the ChordPro text in a CodeMirror editor
 import { TextFileView, Platform, setIcon, Notice } from "obsidian";
-import type { ViewStateResult, WorkspaceLeaf } from "obsidian";
+import type { TFile, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import * as cp from "./chordpro.ts";
 import * as th from "./theory.ts";
-import { renderSong } from "./render.ts";
-import type { ChordRef } from "./render.ts";
+import { renderLyric, renderSong } from "./render.ts";
+import type { ChordRef, RenderOptions } from "./render.ts";
 import { createSourceEditor } from "./source-editor.ts";
 import type { SourceEditor } from "./source-editor.ts";
 import { SONG_MODES, DEFAULT_SETTINGS } from "./settings.ts";
@@ -19,8 +20,8 @@ import type ChordProPlugin from "./main.ts";
 export const VIEW_TYPE = "chordpro-song";
 export const EXTENSIONS = ["cho", "chordpro", "chopro", "crd"];
 
-/** The chord popover: changing a chord, or adding one before letter `pos` of line `li`. */
-type PopState = { mode: "edit"; li: number; ci: number } | { mode: "add"; li: number; pos: number };
+/** The popover: changing a chord, adding one before letter `pos` of line `li`, or changing a line's lyrics. */
+type PopState = { mode: "edit"; li: number; ci: number } | { mode: "add"; li: number; pos: number } | { mode: "text"; li: number };
 
 /** A letter under the pointer: line index, letter position and its element. */
 interface Hit {
@@ -29,10 +30,41 @@ interface Hit {
   el: HTMLElement;
 }
 
-/** Pointer gestures in edit mode: dragging a chord, or a tap on a line that may add one. */
-type Drag =
-  | { add: false; li: number; ci: number; x: number; y: number; el: HTMLElement; moving: boolean; target: Hit | null; ghost?: HTMLElement }
-  | { add: true; x: number; y: number; moving: false };
+/** Pressing or dragging a chord. */
+interface ChordDrag {
+  add: false;
+  li: number;
+  ci: number;
+  /** where the pointer went down, and that point within the chord */
+  x: number;
+  y: number;
+  grabX: number;
+  grabY: number;
+  /** the chord; while dragging it stays in its place as a shadow */
+  el: HTMLElement;
+  touch: boolean;
+  /** second tap of a double tap */
+  again: boolean;
+  moving: boolean;
+  /** where dropping puts the chord; null: dropping changes nothing */
+  target: Hit | null;
+  ghost?: HTMLElement;
+  /** what the loupe shows (touch) */
+  shown?: string;
+}
+
+/** Pointer gestures in edit mode: a chord, or a tap on a line (`again`: the first tap of a double tap). */
+type Drag = ChordDrag | { add: true; x: number; y: number; again: Tap | null; moving: false };
+
+/** A finished tap in edit mode, on letter `pos` of a line or on its chord `ci`. */
+interface Tap {
+  li: number;
+  pos: number;
+  ci: number | null;
+  x: number;
+  y: number;
+  time: number;
+}
 
 /** A touch swipe over paged columns; samples are [timeStamp, clientX]. */
 interface Swipe {
@@ -64,6 +96,8 @@ interface Chunk {
 
 // columns: gap between columns (the rule is in its middle), padding of the song
 const GAP = 40, PAD_X = 24, PAD_Y = 16;
+// longest time (ms) between the taps of a double tap, and their largest distance (px)
+const DOUBLE_TAP = 300, DOUBLE_CLICK = 450, DOUBLE_DIST = 24;
 /** What is drawn of a song (text, chords, labels), as opposed to the boxes around it. */
 const INK = ".cp-title, .cp-subtitle, .cp-meta, .cp-comment, .cp-directive, .cp-raw, .cp-section-label, .cp-word";
 
@@ -88,6 +122,8 @@ export class ChordProView extends TextFileView {
   src: SourceEditor | null = null;
   srcEntry: string | null = null;
   drag: Drag | null = null;
+  lastTap: Tap | null = null;
+  tapTimer: number | undefined;
 
   // created in onOpen()
   toolbarEl!: HTMLElement;
@@ -97,15 +133,21 @@ export class ChordProView extends TextFileView {
   srcEl!: HTMLElement;
   fsBarEl!: HTMLElement;
   selBarEl!: HTMLElement;
+  dropBarEl!: HTMLElement;
+  dropLabel!: HTMLElement;
   readAction!: HTMLElement;
   srcAction!: HTMLElement;
   selLabel!: HTMLElement;
+  popChordEl!: HTMLElement;
   popInput!: HTMLInputElement;
   popOk!: HTMLButtonElement;
   popDel!: HTMLButtonElement;
   popGerman!: HTMLInputElement;
   popGermanRow!: HTMLElement;
+  popCursor!: HTMLElement;
   popPalette!: HTMLElement;
+  popTextEl!: HTMLElement;
+  popText!: HTMLTextAreaElement;
   // created by renderToolbar()
   pagerEl: HTMLElement | null = null;
   pagerLabel: HTMLElement | null = null;
@@ -126,6 +168,9 @@ export class ChordProView extends TextFileView {
   wheelAcc = 0;
   wheelT = 0;
   resizeTimer: number | undefined;
+  /** size of the view the song was laid out for */
+  layoutWidth = 0;
+  layoutHeight = 0;
   snapTimer: number | undefined;
 
   fullscreen = false;
@@ -185,8 +230,12 @@ export class ChordProView extends TextFileView {
       this.sel = null;
       this.closePop();
     } else if (data === this.getViewData()) return;
+    this.endDrag();
+    const raw = (li: number) => { const l = this.doc.lines[li]; return l && cp.serializeLine(l); };
+    const popLine = this.pop && raw(this.pop.li);
     this.data = data;
     this.doc = cp.parse(data);
+    if (this.pop && raw(this.pop.li) !== popLine) this.closePop(); // its line was changed elsewhere
     if (this.src) { this.src.setText(data); this.srcEntry = data; }
     this.refresh();
   }
@@ -196,6 +245,11 @@ export class ChordProView extends TextFileView {
     this.undoStack = [];
     this.redoStack = [];
     this.sel = null;
+  }
+
+  override async onUnloadFile(file: TFile): Promise<void> {
+    this.finishText();
+    await super.onUnloadFile(file);
   }
 
   // -------------------------------------------------------------- layout
@@ -213,6 +267,10 @@ export class ChordProView extends TextFileView {
     // docked at the bottom so it never covers chords; thumb-reachable on phones
     this.selBarEl = this.contentEl.createDiv("cp-selbar");
     this.selBarEl.hide();
+    this.dropBarEl = this.contentEl.createDiv("cp-dropbar"); // in its place while a chord is dragged
+    setIcon(this.dropBarEl.createSpan(), "undo-2");
+    this.dropLabel = this.dropBarEl.createSpan();
+    this.dropBarEl.hide();
 
     // header actions (rightmost added first)
     this.readAction = this.addAction("book-open", ui.view.readingView, () => this.toggleReading());
@@ -222,10 +280,7 @@ export class ChordProView extends TextFileView {
     this.registerDomEvent(this.songEl, "pointermove", (e) => this.onPointerMove(e));
     this.registerDomEvent(this.songEl, "pointerup", (e) => this.onPointerUp(e));
     this.registerDomEvent(this.songEl, "pointercancel", () => this.cancelDrag());
-    this.registerDomEvent(this.songEl, "dblclick", (e) => {
-      const c = targetEl(e)?.closest<HTMLElement>(".cp-chord");
-      if (c && this.mode === "edit") this.openPop({ mode: "edit", li: Number(c.dataset.li), ci: Number(c.dataset.ci) });
-    });
+    this.registerDomEvent(this.songEl, "pointerleave", () => this.mark("is-hover", null));
     this.registerDomEvent(this.contentEl, "keydown", (e) => this.onKey(e));
     this.registerDomEvent(this.scrollEl, "scroll", () => { this.positionFloating(); this.updatePager(); });
     this.setupPaging();
@@ -240,6 +295,7 @@ export class ChordProView extends TextFileView {
     this.register(() => ro.disconnect());
     // fired at the element that left fullscreen and bubbles, so it works in pop-out windows too
     this.registerDomEvent(this.contentEl, "fullscreenchange", () => {
+      this.cancelDrag();
       // left real fullscreen another way (Esc, F11, system back): leave ours too
       if (this.fullscreen && this.realFullscreen && this.contentEl.doc.fullscreenElement !== this.contentEl) void this.setFullscreen(false);
     });
@@ -251,20 +307,31 @@ export class ChordProView extends TextFileView {
 
   override async onClose(): Promise<void> {
     this.stopAnim();
+    window.clearTimeout(this.tapTimer);
     if (this.fullscreen) void this.setFullscreen(false);
+    this.finishText();
+    await super.onClose(); // unloads the file, which saves it
     this.src?.destroy();
     this.src = null;
   }
 
   override onResize(): void {
     window.clearTimeout(this.resizeTimer);
-    this.resizeTimer = window.setTimeout(() => { this.layoutColumns(); this.updatePager(); this.positionFloating(); }, 60);
+    this.resizeTimer = window.setTimeout(() => {
+      // the on-screen keyboard takes height while a chord or lyrics are typed: the song keeps its columns
+      if (this.pop && this.contentEl.offsetWidth === this.layoutWidth) { this.positionFloating(); this.revealPop(); return; }
+      this.layoutColumns();
+      this.updatePager();
+      this.positionFloating();
+    }, 60);
   }
 
   // --------------------------------------------------------------- modes
 
   setMode(mode: SongMode): void {
     if (mode === this.mode) return;
+    this.finishText();
+    this.cancelDrag();
     if (this.mode === "source") this.leaveSource();
     if (mode !== "view") this.lastEditMode = mode;
     this.mode = mode;
@@ -331,17 +398,24 @@ export class ChordProView extends TextFileView {
     const s = this.plugin.settings;
     const view = this.mode === "view";
     this.songEl.style.setProperty("--cp-font-size", (view ? s.viewFontSize : s.editFontSize) + "px");
-    renderSong(this.songEl, this.doc, {
+    renderSong(this.songEl, this.doc, this.renderOptions());
+    this.previewText();
+    this.layoutColumns();
+    this.updatePager();
+    this.positionFloating();
+  }
+
+  private renderOptions(): RenderOptions {
+    const s = this.plugin.settings;
+    const view = this.mode === "view";
+    return {
       interactive: !view,
       sel: this.sel,
       chordName: view ? this.viewTransposer() : null,
       chordNumber: view ? this.viewNumbers() : null,
       tones: s.tones,
       german: s.german,
-    });
-    this.layoutColumns();
-    this.updatePager();
-    this.positionFloating();
+    };
   }
 
   /**
@@ -353,6 +427,8 @@ export class ChordProView extends TextFileView {
    * The columns are real elements (see buildColumns), not CSS multi-column.
    */
   layoutColumns(): void {
+    this.layoutWidth = this.contentEl.offsetWidth;
+    this.layoutHeight = this.contentEl.offsetHeight;
     this.unfit();
     this.layoutColumnsUnfitted();
     this.centerOnScreen();
@@ -565,10 +641,13 @@ export class ChordProView extends TextFileView {
     this.registerDomEvent(sc, "pointermove", (e) => this.swipeMove(e));
     this.registerDomEvent(sc, "pointerup", (e) => this.swipeEnd(e, false));
     this.registerDomEvent(sc, "pointercancel", (e) => this.swipeEnd(e, true));
-    // keep Obsidian's mobile sidebar swipe out of page swipes (except from the screen edges)
+    // keep Obsidian's mobile gestures (swipe for the sidebars, pull down for a command) out of page swipes
+    // (except from the screen edges) and out of dragging a chord
+    let onChord = false;
     const guard = (e: TouchEvent) => {
+      if (e.type === "touchstart") onChord = !!this.drag && !this.drag.add; // (pointerdown comes first)
       const x = e.touches[0]?.clientX ?? 0;
-      if (this.paged && x > 30 && x < window.innerWidth - 30) e.stopPropagation();
+      if (onChord || (this.paged && x > 30 && x < window.innerWidth - 30)) e.stopPropagation();
     };
     this.registerDomEvent(sc, "touchstart", guard, { passive: true });
     this.registerDomEvent(sc, "touchmove", guard, { passive: true });
@@ -867,6 +946,7 @@ export class ChordProView extends TextFileView {
   // ---------------------------------------------------- changes & undo
 
   change(fn: (doc: cp.SongDoc) => void): void {
+    this.finishText();
     const before = cp.serialize(this.doc);
     fn(this.doc);
     const after = cp.serialize(this.doc);
@@ -888,8 +968,8 @@ export class ChordProView extends TextFileView {
     this.requestSave();
     this.refresh();
   }
-  undo(): void { const prev = this.undoStack.pop(); if (prev !== undefined) { this.redoStack.push(cp.serialize(this.doc)); this.restore(prev); } }
-  redo(): void { const next = this.redoStack.pop(); if (next !== undefined) { this.undoStack.push(cp.serialize(this.doc)); this.restore(next); } }
+  undo(): void { this.finishText(); const prev = this.undoStack.pop(); if (prev !== undefined) { this.redoStack.push(cp.serialize(this.doc)); this.restore(prev); } }
+  redo(): void { this.finishText(); const next = this.redoStack.pop(); if (next !== undefined) { this.undoStack.push(cp.serialize(this.doc)); this.restore(next); } }
 
   transposeFile(target: th.Key | null): void {
     const { key, declared } = this.currentKey();
@@ -983,12 +1063,18 @@ export class ChordProView extends TextFileView {
   }
 
   buildPop(): void {
-    const p = this.popEl;
+    const p = this.popChordEl = this.popEl.createDiv();
     const form = p.createEl("form", { cls: "cp-pop-form" });
     this.popInput = form.createEl("input", { type: "text", attr: { autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: ui.chord.placeholder } });
     this.popOk = form.createEl("button", { cls: "mod-cta", text: ui.chord.add, attr: { type: "submit" } });
     this.popDel = form.createEl("button", { cls: "mod-warning", text: ui.chord.remove, attr: { type: "button" } });
-    this.popGermanRow = p.createEl("label", { cls: "cp-pop-german" });
+    iconButton(form, "x", ui.dialog.cancel, () => this.cancelPop());
+    const row = p.createDiv("cp-pop-row");
+    this.popCursor = row.createDiv("cp-pop-cursor");
+    iconButton(this.popCursor, "chevron-left", ui.chord.cursorLeft, () => this.nudgeCursor(-1));
+    iconButton(this.popCursor, "chevron-right", ui.chord.cursorRight, () => this.nudgeCursor(1));
+    this.popCursor.addEventListener("mousedown", (e) => e.preventDefault()); // the field keeps the focus, and phones their keyboard
+    this.popGermanRow = row.createEl("label", { cls: "cp-pop-german" });
     this.popGerman = this.popGermanRow.createEl("input", { type: "checkbox" });
     this.popGermanRow.appendText(" " + ui.chord.germanNames);
     this.popPalette = p.createDiv("cp-pop-palette");
@@ -1001,14 +1087,33 @@ export class ChordProView extends TextFileView {
       if (this.popInput.value === this.popFill.text) this.fillPop(this.popFill.name, german);
       else this.popFill.german = german; // typed already: the text stays, and is read the new way
     };
-    this.popInput.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.closePop(); this.contentEl.focus(); } });
+    this.popEl.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.cancelPop(); } });
+
+    const text = this.popTextEl = this.popEl.createEl("form", { cls: "cp-pop-text" });
+    this.popText = text.createEl("textarea", { attr: { rows: "1", autocomplete: "off", enterkeyhint: "done", "aria-label": ui.chord.lyrics } });
+    const buttons = text.createDiv("cp-pop-buttons");
+    buttons.createEl("button", { text: ui.dialog.cancel, attr: { type: "button" } }).onclick = () => this.cancelPop();
+    buttons.createEl("button", { cls: "mod-cta", text: ui.chord.done, attr: { type: "submit" } });
+    const done = () => { this.finishText(); this.contentEl.focus({ preventScroll: true }); };
+    text.addEventListener("submit", (e) => { e.preventDefault(); done(); });
+    // (Enter, also from on-screen keyboards that don't send it as a key)
+    this.popText.addEventListener("beforeinput", (e) => { if (e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") { e.preventDefault(); done(); } });
+    this.popText.addEventListener("input", () => {
+      if (/[\r\n]/.test(this.popText.value)) this.popText.value = this.popText.value.replace(/\s*[\r\n]+\s*/g, " "); // pasted: it is one line
+      this.previewText();
+      this.positionFloating();
+    });
   }
 
-  // close the chord popover on a click elsewhere; listens on the view's own window document
+  // close the popover on a click elsewhere (changed lyrics are kept); listens on the view's own window document
   // (main or pop-out) only while the popover is open
   outsidePointer = (e: PointerEvent): void => {
     const t = isNode(e.target) ? e.target : null;
-    if (this.pop && !this.popEl.contains(t) && !this.songEl.contains(t)) this.closePop();
+    if (!this.pop || this.popEl.contains(t) || this.songEl.contains(t)) return;
+    this.lastTap = null;
+    if (this.pop.mode !== "text") this.closePop();
+    // (the toolbars are drawn anew after a change, which would swallow the click: their buttons finish the lyrics themselves)
+    else if (!this.toolbarEl.contains(t) && !this.fsBarEl.contains(t)) this.finishText();
   };
 
   unlistenOutside(): void {
@@ -1016,16 +1121,31 @@ export class ChordProView extends TextFileView {
     this.outsideDoc = null;
   }
 
-  openPop(p: PopState): void {
+  /** Open the popover; `cursor`: where typing starts in the lyrics. */
+  openPop(p: PopState, cursor = 0): void {
+    window.clearTimeout(this.tapTimer);
     this.pop = p;
     this.unlistenOutside();
     this.outsideDoc = this.contentEl.doc;
     this.outsideDoc.addEventListener("pointerdown", this.outsidePointer, true);
+    this.popEl.toggleClass("cp-pop-wide", p.mode === "text");
+    this.popChordEl.toggle(p.mode !== "text");
+    this.popTextEl.toggle(p.mode === "text");
+    if (p.mode === "text") {
+      this.popText.value = this.line(p.li)?.text ?? "";
+      this.sel = null;
+      this.popEl.show();
+      this.refresh();
+      this.popText.focus();
+      this.popText.setSelectionRange(cursor, cursor);
+      return;
+    }
     const edit = p.mode === "edit";
     const s = this.plugin.settings;
     this.fillPop(p.mode === "edit" ? this.line(p.li)?.chords[p.ci]?.name ?? "" : this.plugin.lastChord, s.german || s.germanInput);
     this.popOk.setText(edit ? ui.chord.change : ui.chord.add);
     this.popDel.toggle(edit);
+    this.popCursor.toggle(!edit);
     this.popGerman.checked = s.germanInput;
     this.popGermanRow.toggle(!s.german); // the song shows German names: the popover always reads them too
     this.popPalette.empty();
@@ -1040,10 +1160,65 @@ export class ChordProView extends TextFileView {
   }
 
   closePop(): void {
-    this.pop = null;
+    window.clearTimeout(this.tapTimer);
     this.unlistenOutside();
     this.popEl?.hide();
-    this.songEl?.querySelectorAll(".cp-ch.is-target").forEach((e) => e.removeClass("is-target"));
+    this.mark("is-caret", null);
+    if (!this.pop) return;
+    this.pop = null;
+    if (this.contentEl.offsetHeight !== this.layoutHeight) this.onResize(); // left out while it was open
+  }
+
+  /** Close the popover without changing anything. */
+  cancelPop(): void {
+    const text = this.pop?.mode === "text";
+    this.closePop();
+    if (text) this.refresh(); // the line as it was
+    this.contentEl.focus({ preventScroll: true });
+  }
+
+  /** While the lyrics of a line are typed: show them in the song, with the chords where they will be. */
+  previewText(): void {
+    const p = this.pop;
+    if (p?.mode !== "text") return;
+    this.popText.style.height = "";
+    this.popText.style.height = this.popText.scrollHeight + this.popText.offsetHeight - this.popText.clientHeight + "px";
+    const line = this.line(p.li), el = this.lineEl(p.li);
+    if (!line || !el) return;
+    const now = renderLyric(cp.editLyrics(line, this.popText.value), p.li, this.renderOptions());
+    el.className = now.className;
+    el.addClass("is-editing");
+    el.replaceChildren(...Array.from(now.childNodes)); // (the element itself is part of the column layout)
+  }
+
+  /** Close the lyrics popover, if it is open, and write what was typed into the song. */
+  finishText(): void {
+    const p = this.pop;
+    if (p?.mode !== "text") return;
+    const text = this.popText.value;
+    const line = this.line(p.li);
+    this.closePop();
+    if (!line || text === line.text) { this.refresh(); return; }
+    this.change((doc) => {
+      doc.lines[p.li] = cp.editLyrics(line, text);
+      doc.lines = cp.parse(cp.serialize(doc)).lines; // an emptied line is a blank one, "# …" a comment
+    });
+  }
+
+  /** Move the place of the chord being added by one letter. */
+  nudgeCursor(dir: number): void {
+    const p = this.pop;
+    if (p?.mode !== "add") return;
+    const pos = p.pos + dir;
+    if (pos < 0 || pos > (this.line(p.li)?.text.length ?? 0)) return;
+    this.pop = { ...p, pos };
+    this.positionFloating(true);
+  }
+
+  /** Scroll the popover into view, and above all what it belongs to. */
+  revealPop(): void {
+    this.popEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+    this.popAnchor()?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   /** Fill the popover's field with chord `name`, in English or German names. */
@@ -1064,7 +1239,7 @@ export class ChordProView extends TextFileView {
   /** Change or add the popover's chord; `name` as written in the file. */
   applyPop(name: string): void {
     const p = this.pop;
-    if (!p) return;
+    if (!p || p.mode === "text") return;
     this.closePop();
     if (!name) { if (p.mode === "edit") { this.sel = { li: p.li, ci: p.ci }; this.removeSelected(); } return; }
     this.plugin.lastChord = name;
@@ -1081,26 +1256,40 @@ export class ChordProView extends TextFileView {
     this.contentEl.focus({ preventScroll: true });
   }
 
-  /** Place the chord popover and the selection toolbar next to their targets. */
-  positionFloating(): void {
+  lineEl(li: number): HTMLElement | null {
+    return this.songEl.querySelector<HTMLElement>(`.cp-line[data-li="${li}"]`);
+  }
+
+  letterEl(li: number, pos: number): HTMLElement | null {
+    return this.lineEl(li)?.querySelector<HTMLElement>(`.cp-ch[data-pos="${pos}"]`) ?? null;
+  }
+
+  /** Move the cursor `cls` to before letter `el` (null: remove it). */
+  mark(cls: "is-caret" | "is-hover" | "is-drop", el: HTMLElement | null): void {
+    this.songEl?.querySelectorAll(`.cp-ch.${cls}`).forEach((e) => { if (e !== el) e.removeClass(cls); });
+    el?.addClass(cls);
+  }
+
+  /** What the popover belongs to: a chord, a letter or a line. */
+  popAnchor(): HTMLElement | null {
+    const p = this.pop;
+    if (!p) return null;
+    if (p.mode === "text") return this.lineEl(p.li);
+    if (p.mode === "add") return this.letterEl(p.li, p.pos);
+    return this.songEl.querySelector<HTMLElement>(`.cp-chord[data-li="${p.li}"][data-ci="${p.ci}"]`);
+  }
+
+  /** Place the popover below its target (`keepLeft`: only move it up or down), and update the selection toolbar. */
+  positionFloating(keepLeft = false): void {
     if (!this.scrollEl) return;
     const base = this.scrollEl.getBoundingClientRect();
-    const place = (elm: HTMLElement, r: DOMRect, below: boolean) => {
-      const w = elm.offsetWidth;
-      const sl = this.scrollEl.scrollLeft;
-      const left = sl + Math.max(4, Math.min(r.left - base.left - 8, this.scrollEl.clientWidth - w - 4));
-      const top = below ? r.bottom - base.top + this.scrollEl.scrollTop + 6
-        : r.top - base.top + this.scrollEl.scrollTop - elm.offsetHeight - 6;
-      elm.style.left = left + "px";
-      elm.style.top = Math.max(this.scrollEl.scrollTop + 2, top) + "px";
-    };
     if (this.pop) {
-      const a = this.pop.mode === "edit"
-        ? this.songEl.querySelector(`.cp-chord[data-li="${this.pop.li}"][data-ci="${this.pop.ci}"]`)
-        : this.songEl.querySelector(`.cp-line[data-li="${this.pop.li}"] .cp-ch[data-pos="${this.pop.pos}"]`);
+      const a = this.popAnchor();
       if (!a) { this.closePop(); return; }
-      if (this.pop.mode === "add") a.addClass("is-target");
-      place(this.popEl, a.getBoundingClientRect(), true);
+      if (this.pop.mode === "add") this.mark("is-caret", a);
+      const r = a.getBoundingClientRect(), sc = this.scrollEl, pop = this.popEl;
+      if (!keepLeft) pop.style.left = sc.scrollLeft + Math.max(4, Math.min(r.left - base.left - 8, sc.clientWidth - pop.offsetWidth - 4)) + "px";
+      pop.style.top = sc.scrollTop + Math.max(2, r.bottom - base.top + 6) + "px";
     }
     const sel = this.mode === "edit" && !this.drag?.moving ? this.selectedEl() : null;
     this.selBarEl.toggle(!!sel);
@@ -1109,15 +1298,18 @@ export class ChordProView extends TextFileView {
 
   // -------------------------------------------------------- pointer / drag
 
-  hitTest(x: number, y: number): Hit | null {
+  /** The letter at (x, y); `letterX`: look for the letter there instead, in the line at (x, y). */
+  hitTest(x: number, y: number, letterX = x): Hit | null {
     let lineEl = this.contentEl.doc.elementFromPoint(x, y)?.closest<HTMLElement>(".cp-line");
     if (lineEl && !this.songEl.contains(lineEl)) lineEl = null;
     if (!lineEl) {
+      // the nearest line, in the column under the pointer
       let best: { l: HTMLElement; d: number } | null = null;
       for (const l of this.songEl.querySelectorAll<HTMLElement>(".cp-line")) {
         const r = l.getBoundingClientRect();
-        const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
-        if (d < 14 && (!best || d < best.d)) best = { l, d };
+        const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+        const d = dy + (x < r.left ? r.left - x : x > r.right ? x - r.right : 0);
+        if (dy < 14 && (!best || d < best.d)) best = { l, d };
       }
       lineEl = best?.l;
     }
@@ -1125,7 +1317,7 @@ export class ChordProView extends TextFileView {
     let best: { c: HTMLElement; score: number } | null = null;
     for (const c of lineEl.querySelectorAll<HTMLElement>(".cp-ch")) {
       const r = c.getBoundingClientRect();
-      const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      const dx = letterX < r.left ? r.left - letterX : letterX > r.right ? letterX - r.right : 0;
       const dy = y < r.top ? (r.top - y) * 0.5 : y > r.bottom ? (y - r.bottom) * 1.5 : 0;
       const score = dy * 3 + dx;
       if (!best || score < best.score) best = { c, score };
@@ -1134,72 +1326,201 @@ export class ChordProView extends TextFileView {
   }
 
   onPointerDown(e: PointerEvent): void {
-    if (this.mode !== "edit" || e.button !== 0) return;
-    const t = targetEl(e);
-    const chordEl = t?.closest<HTMLElement>(".cp-chord");
-    if (chordEl) {
-      e.preventDefault(); // no text selection / native drag …
-      this.contentEl.focus({ preventScroll: true }); // … but keep keyboard focus in the view
-      this.drag = { add: false, li: Number(chordEl.dataset.li), ci: Number(chordEl.dataset.ci), x: e.clientX, y: e.clientY, el: chordEl, moving: false, target: null };
-      chordEl.setPointerCapture(e.pointerId);
+    if (this.mode !== "edit" || e.button !== 0 || !e.isPrimary) return;
+    window.clearTimeout(this.tapTimer);
+    const last = this.lastTap;
+    this.lastTap = null;
+    if (this.pop?.mode === "text") { // a tap elsewhere is "done", nothing else
+      e.preventDefault();
+      this.finishText();
+      this.contentEl.focus({ preventScroll: true });
       return;
     }
-    if (t?.closest(".cp-line")) this.drag = { add: true, x: e.clientX, y: e.clientY, moving: false };
+    const t = targetEl(e);
+    if (!t?.closest(".cp-line")) { this.closePop(); return; }
+    e.preventDefault(); // no text selection, native drag or change of focus (on touch screens that would come after the tap)
+    const touch = e.pointerType !== "mouse";
+    const again = last && e.timeStamp - last.time < (touch ? DOUBLE_TAP : DOUBLE_CLICK)
+      && Math.hypot(e.clientX - last.x, e.clientY - last.y) < DOUBLE_DIST ? last : null;
+    const chordEl = t.closest<HTMLElement>(".cp-chord");
+    if (!chordEl) {
+      if (!this.pop) this.contentEl.focus({ preventScroll: true });
+      this.drag = { add: true, x: e.clientX, y: e.clientY, again: again?.ci === null ? again : null, moving: false };
+      return;
+    }
+    this.contentEl.focus({ preventScroll: true }); // keep keyboard focus in the view
+    const li = Number(chordEl.dataset.li), ci = Number(chordEl.dataset.ci);
+    const r = chordEl.getBoundingClientRect();
+    this.drag = {
+      add: false, li, ci, x: e.clientX, y: e.clientY, grabX: e.clientX - r.left, grabY: e.clientY - r.top,
+      el: chordEl, touch, again: again?.li === li && again.ci === ci, moving: false, target: null,
+    };
+    chordEl.setPointerCapture(e.pointerId);
   }
 
   onPointerMove(e: PointerEvent): void {
     const d = this.drag;
-    if (!d || d.add) return;
-    if (!d.moving && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
+    if (!d) {
+      // mouse: show where a click would add a chord
+      const t = this.mode === "edit" && e.pointerType !== "touch" && this.pop?.mode !== "text" ? targetEl(e) : null;
+      this.mark("is-hover", t?.closest(".cp-line") && !t.closest(".cp-chord") ? this.hitTest(e.clientX, e.clientY)?.el ?? null : null);
+      return;
+    }
+    if (d.add) return;
     if (!d.moving) {
-      d.moving = true;
-      this.closePop();
-      this.selBarEl.hide();
-      d.el.addClass("is-dragging");
-      d.ghost = this.contentEl.doc.body.createDiv({ cls: "cp-ghost", text: this.chordLabel(this.line(d.li)?.chords[d.ci]?.name ?? "") });
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < (d.touch ? 8 : 5)) return;
+      this.startDrag(d);
     }
-    if (d.ghost) {
-      d.ghost.style.left = e.clientX + "px";
-      d.ghost.style.top = e.clientY + "px";
+    this.dragTo(d, e.clientX, e.clientY);
+  }
+
+  private startDrag(d: ChordDrag): void {
+    d.moving = true;
+    this.closePop();
+    this.mark("is-hover", null);
+    this.selBarEl.hide();
+    this.dropLabel.setText(d.touch ? ui.chord.dropToCancel : ui.chord.dropOrEscToCancel);
+    this.dropBarEl.show();
+    d.el.addClass("is-dragging");
+    d.ghost = this.contentEl.createDiv(d.touch ? "cp-ghost cp-loupe" : "cp-ghost");
+    if (!d.touch) d.ghost.setText(this.chordLabel(this.line(d.li)?.chords[d.ci]?.name ?? ""));
+  }
+
+  private dragTo(d: ChordDrag, x: number, y: number): void {
+    const line = this.line(d.li), chord = line?.chords[d.ci];
+    if (!line || !chord || !d.ghost) return;
+    const sc = this.scrollEl, r = sc.getBoundingClientRect();
+    if (y < r.top + 30) sc.scrollTop -= 12;
+    else if (y > r.bottom - 30 && y <= r.bottom) sc.scrollTop += 12;
+    if (this.paged && !this.anim && y <= r.bottom) {
+      if (x > r.right - 30) this.turnColumn(1);
+      else if (x < r.left + 30) this.turnColumn(-1);
     }
-    this.songEl.querySelectorAll(".cp-ch.is-drop").forEach((c) => c.removeClass("is-drop"));
-    d.target = this.hitTest(e.clientX, e.clientY);
-    d.target?.el.addClass("is-drop");
-    const r = this.scrollEl.getBoundingClientRect();
-    if (e.clientY < r.top + 30) this.scrollEl.scrollTop -= 12;
-    else if (e.clientY > r.bottom - 30) this.scrollEl.scrollTop += 12;
-    if (this.paged && !this.anim && e.clientX > r.right - 30) this.turnColumn(1);
-    else if (this.paged && !this.anim && e.clientX < r.left + 30) this.turnColumn(-1);
+    // the chord moves with the pointer, so the letter under its start counts, not the one under the pointer
+    const hit = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? this.hitTest(x, y, x - d.grabX + 6) : null;
+    const shadow = d.el.getBoundingClientRect();
+    const dx = Math.abs(x - d.grabX - shadow.left), dy = Math.abs(y - d.grabY - shadow.top);
+    const home = hit?.li === d.li && (hit.pos === Math.min(chord.pos, line.text.length) || (dx <= (d.touch ? 14 : 4) && dy <= shadow.height));
+    d.target = home ? null : hit;
+    this.mark("is-drop", d.target?.el ?? null);
+    // back on its shadow, or nowhere: dropping changes nothing
+    d.el.toggleClass("is-home", !d.target);
+    d.ghost.toggleClass("is-home", !d.target);
+    this.dropBarEl.toggleClass("is-over", y >= this.dropBarEl.getBoundingClientRect().top);
+    const box = this.contentEl.getBoundingClientRect();
+    if (d.touch) {
+      this.fillLoupe(d);
+      const w = d.ghost.offsetWidth, h = d.ghost.offsetHeight;
+      d.ghost.style.left = Math.max(4, Math.min(box.width - w - 4, x - box.left - w / 2)) + "px";
+      d.ghost.style.top = Math.max(4, y - box.top - h - 34) + "px"; // above the finger
+    } else {
+      // where it would be after dropping, or else at the pointer
+      const at = d.target?.el.getBoundingClientRect();
+      d.ghost.style.left = (at ? at.left : x - d.grabX) - box.left + "px";
+      d.ghost.style.top = (at ? at.top - d.ghost.offsetHeight : y - d.grabY) - box.top + "px";
+    }
+  }
+
+  /**
+   * What the finger covers: the line as it would be after dropping, with all its chords, the dragged one
+   * and the shadow it leaves. The shadow's line shows too if it is the one above or below, as the loupe
+   * may be covering it. If dropping changes nothing: the shadow's line as it is.
+   */
+  private fillLoupe(d: ChordDrag): void {
+    const at = d.target, name = this.line(d.li)?.chords[d.ci]?.name;
+    const shown = at ? `${at.li}:${at.pos}` : "home";
+    if (!d.ghost || name === undefined || d.shown === shown) return;
+    d.shown = shown;
+    d.ghost.empty();
+    const clip = d.ghost.createDiv("cp-loupe-lines");
+    if (!at) d.ghost.createDiv({ cls: "cp-loupe-home", text: ui.chord.staysHere });
+    const lines = !at ? [d.li] : Math.abs(at.li - d.li) === 1 ? [Math.min(at.li, d.li), Math.max(at.li, d.li)] : [at.li];
+    let focus: Element | null = null;
+    for (const li of lines) {
+      const line = this.line(li);
+      if (!line) continue;
+      const copy = { ...line, chords: [...line.chords] };
+      const moved = at?.li === li ? cp.insertChord(copy, at.pos, name) : -1;
+      const shadow = d.li !== li ? -1 : moved >= 0 && moved <= d.ci ? d.ci + 1 : d.ci;
+      const el = renderLyric(copy, li, { ...this.renderOptions(), sel: null, tones: false });
+      clip.append(el);
+      const chord = (ci: number) => el.querySelector(`.cp-chord[data-ci="${ci}"]`);
+      chord(shadow)?.addClass("is-dragging");
+      chord(shadow)?.toggleClass("is-home", !at);
+      chord(moved)?.addClass("is-moving");
+      if (at?.li === li) el.querySelector(`.cp-ch[data-pos="${at.pos}"]`)?.addClass("is-drop");
+      if (!at || at.li === li) focus = chord(at ? moved : shadow);
+    }
+    // the chord in the middle, or as near to it as the ends of the line allow
+    if (focus) clip.scrollLeft += focus.getBoundingClientRect().left - clip.getBoundingClientRect().left - clip.clientWidth / 2;
   }
 
   onPointerUp(e: PointerEvent): void {
     const d = this.drag;
-    this.drag = null;
     if (!d) return;
-    if (!d.add) d.ghost?.remove();
-    this.songEl.querySelectorAll(".cp-ch.is-drop").forEach((c) => c.removeClass("is-drop"));
+    this.endDrag();
+    const { clientX: x, clientY: y, timeStamp: time } = e;
     if (d.add) {
-      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return; // scrolling or selecting text
-      const hit = this.hitTest(e.clientX, e.clientY);
-      if (hit) { this.sel = null; this.refresh(); this.openPop({ mode: "add", li: hit.li, pos: hit.pos }); }
+      if (Math.hypot(x - d.x, y - d.y) > 6) return; // scrolling
+      if (d.again) { this.openPop({ mode: "text", li: d.again.li }, d.again.pos); return; }
+      const hit = this.hitTest(x, y);
+      if (!hit) return;
+      this.lastTap = { li: hit.li, pos: hit.pos, ci: null, x, y, time };
+      this.tapLetter(hit.li, hit.pos, e.pointerType !== "mouse");
       return;
     }
-    d.el.removeClass("is-dragging");
-    if (!d.moving) { this.closePop(); this.contentEl.focus({ preventScroll: true }); this.select(d.li, d.ci); return; }
+    if (!d.moving) {
+      if (d.again) { this.openPop({ mode: "edit", li: d.li, ci: d.ci }); return; }
+      this.lastTap = { li: d.li, pos: 0, ci: d.ci, x, y, time };
+      this.closePop();
+      this.select(d.li, d.ci);
+      return;
+    }
     if (d.target) { this.sel = { li: d.li, ci: d.ci }; this.moveSelected(d.target.li, d.target.pos); }
-    else this.refresh();
+    else this.positionFloating(); // nothing changed: the selection toolbar comes back
   }
 
-  cancelDrag(): void {
-    if (this.drag && !this.drag.add) this.drag.ghost?.remove();
+  /** Put the cursor before a letter and ask for the chord to add there. */
+  private tapLetter(li: number, pos: number, touch: boolean): void {
+    const add: PopState = { mode: "add", li, pos };
+    if (this.pop?.mode === "add") { this.pop = add; this.positionFloating(); return; } // what was typed stays
+    this.closePop();
+    if (this.sel) { this.sel = null; this.refresh(); }
+    if (!touch) { this.openPop(add); return; }
+    // the popover brings up the keyboard, which moves the song: wait until this can't become a double tap
+    this.mark("is-caret", this.letterEl(li, pos));
+    this.tapTimer = window.setTimeout(() => { if (this.mode === "edit") this.openPop(add); }, DOUBLE_TAP);
+  }
+
+  /** Remove what is shown while dragging. */
+  private endDrag(): void {
+    const d = this.drag;
     this.drag = null;
-    this.refresh();
+    if (!d || d.add) return;
+    d.ghost?.remove();
+    d.el.removeClass("is-dragging", "is-home");
+    this.dropBarEl.hide();
+    this.dropBarEl.removeClass("is-over");
+    this.mark("is-drop", null);
+  }
+
+  /** Let go of a chord without moving it. */
+  cancelDrag(): void {
+    if (!this.drag) return;
+    this.endDrag();
+    this.positionFloating();
   }
 
   // ------------------------------------------------------------- keyboard
 
   onKey(e: KeyboardEvent): void {
     const t = targetEl(e);
+    if (e.key === "Escape" && this.drag) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.cancelDrag();
+      return;
+    }
     if (e.key === "Escape" && this.fullscreen && !this.pop && !(this.mode === "edit" && this.sel)) {
       e.preventDefault();
       void this.setFullscreen(false);
