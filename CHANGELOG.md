@@ -16,6 +16,8 @@ The release workflow uses the section of the released version as the GitHub rele
 - Annotations (`[*text]`) show without the asterisk.
 - Fullscreen: a song that needs less than the screen keeps the text size set with the zoom buttons and is
   centred. It is no longer scaled up to fill the screen, which made the text of short songs far too large.
+- Tags (`{meta: tags …}`) no longer show in the reading view and in chord editing, only in source mode.
+  They still work as properties.
 
 ## 0.1.3
 

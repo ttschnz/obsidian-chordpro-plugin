@@ -159,7 +159,6 @@ export const en = {
     tempo: "Tempo",
     time: "Time",
     duration: "Duration",
-    tags: "Tags",
   },
 
   newSong: {

@@ -2,7 +2,7 @@
 // edit mode and the read-only view mode.
 import * as cp from "./chordpro.ts";
 import * as th from "./theory.ts";
-import { splitMeta, isUrl } from "./meta.ts";
+import { splitMeta, isTags, isUrl } from "./meta.ts";
 import { ui } from "./i18n/index.ts";
 
 /** A chord in a document: line index and index in that line's chords. */
@@ -77,15 +77,16 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
     if (name === "title") { el(box, "div", "cp-title", value ?? ""); return; }
     if (name === "subtitle") { el(box, "div", "cp-subtitle", value ?? ""); return; }
     if (name === "meta") {
-      // {meta: name value}: shown like the other meta lines; a URL as a link
+      // {meta: name value}: shown like the other meta lines; a URL as a link; tags only in source mode
       const kv = splitMeta(value);
-      if (kv && opts.showMeta !== false) {
+      if (kv && !isTags(kv[0]) && opts.showMeta !== false) {
         const label = metaLabel(kv[0]);
         if (isUrl(kv[1])) el(box, "a", "cp-meta cp-meta-link external-link", label).setAttrs({ href: kv[1], target: "_blank", rel: "noopener", title: kv[1] });
         else el(box, "div", "cp-meta", `${label}: ${kv[1]}`);
       }
       return;
     }
+    if (isTags(name)) return;
     if (META.includes(name)) {
       if (opts.showMeta !== false && name !== "key") el(box, "div", "cp-meta", `${metaLabel(name)}: ${value ?? ""}`);
       return;

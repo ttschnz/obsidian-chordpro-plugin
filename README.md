@@ -77,7 +77,7 @@ The metadata a song already has in ChordPro becomes its properties: the standard
 {meta: tags opener, fast}
 ```
 
-The files stay plain ChordPro. A property given several times becomes a list; `year`, `tempo` and `capo` are numbers; `tags` are tags. The reading view shows `{meta: …}` lines with the other meta lines, and links for URLs.
+The files stay plain ChordPro. A property given several times becomes a list; `year`, `tempo` and `capo` are numbers; `tags` are tags. The reading view and chord editing show `{meta: …}` lines with the other meta lines, and links for URLs; tags show only in source mode.
 
 Obsidian [Bases](https://help.obsidian.md/bases) can then list, filter, sort and group songs by `note.artist`, `note.key`, `note.spotify` and so on, and clicking a song opens it. [docs/songs.base](docs/songs.base) is a ready-made base: copy it into your vault. Bases tables leave the `note.*` cells of files that aren't Markdown notes empty (filters, sorting and grouping still work), so that base shows the columns as formulas: `formula.artist: note.artist`.
 

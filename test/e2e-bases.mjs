@@ -19,7 +19,7 @@ mkdirSync(join(vault, "songs", "a"), { recursive: true });
 mkdirSync(join(vault, "songs", "b"), { recursive: true });
 cpSync(join(here, "..", "docs", "songs.base"), join(vault, "Songs.base"));
 const SONGS = {
-  "songs/a/Zebra.cho": "{title: Alpha Song}\n{artist: Alice}\n{key: G}\n{tempo: 72}\n{meta: spotify https://open.spotify.com/track/alpha}\n{meta: tags opener, fast}\n[G]la la\n",
+  "songs/a/Zebra.cho": "{title: Alpha Song}\n{artist: Alice}\n{key: G}\n{tempo: 72}\n{meta: spotify https://open.spotify.com/track/alpha}\n{meta: tags opener, fast}\n{tag: loose}\n[G]la la\n",
   "songs/a/Beta.cho": "{title: Beta Song}\n{artist: Bob}\n{artist: Dave}\n{key: D}\n[D]la\n",
   "songs/b/Gamma.cho": "{title: Gamma Song}\n{artist: Alice}\n{key: G}\n[G]la\n",
   "songs/b/untitled.cho": "[C]no metadata at all\n",
@@ -103,9 +103,20 @@ try {
   await waitFor(() => js(`!!document.querySelector(".workspace-leaf.mod-active .cp-meta-link")`), "meta link in song view");
   assert.deepEqual(await js(`(() => { const a = document.querySelector(".workspace-leaf.mod-active .cp-meta-link"); return [a.innerText, a.href]; })()`),
     ["Spotify", "https://open.spotify.com/track/alpha"]);
-  assert.ok(await js(`[...document.querySelectorAll(".workspace-leaf.mod-active .cp-meta")].some((e) => e.innerText === "Tags: opener, fast")`));
+  // tags only in source mode
+  const songText = () => js(`document.querySelector(".workspace-leaf.mod-active .cp-song").innerText`);
+  const setMode = (mode) => js(`app.workspace.activeLeaf.view.setMode(${JSON.stringify(mode)})`);
+  for (const mode of ["view", "edit"]) {
+    await setMode(mode);
+    const text = await songText();
+    assert.match(text, /Artist: Alice/, mode);
+    assert.doesNotMatch(text, /tag|opener|loose/i, mode);
+  }
+  await setMode("source");
+  await waitFor(() => js(`!!document.querySelector(".workspace-leaf.mod-active .cm-content")?.innerText.includes("{meta: tags opener, fast}")`), "tags in source mode");
+  await setMode("view");
   await shot("song-view");
-  console.log("✓ song view shows meta lines, URLs as links");
+  console.log("✓ song view shows meta lines, URLs as links, tags only in source mode");
 
   // turning the setting off hides the properties again
   await js(`(() => { const p = app.plugins.plugins["chordpro-songs"]; p.settings.properties = false; p.songProperties.announce(); })()`);

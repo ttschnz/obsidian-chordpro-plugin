@@ -23,6 +23,9 @@ export function splitMeta(value: string | null): [string, string] | null {
   return m ? [m[1].toLowerCase(), m[2].trim()] : null;
 }
 
+/** Is this metadata name one for tags (`tag` or `tags`)? */
+export function isTags(name: string): boolean { return TAGS.has(name.toLowerCase()); }
+
 export function isUrl(s: string): boolean { return /^https?:\/\/\S+$/i.test(s); }
 
 /**
@@ -34,7 +37,7 @@ export function songProperties(doc: SongDoc): SongProperties {
   const props: SongProperties = {};
   const add = (name: string, text: string): void => {
     if (!text) return;
-    if (TAGS.has(name)) {
+    if (isTags(name)) {
       const tags = text.split(/[,\s]+/).map((t) => t.replace(/^#/, "")).filter(Boolean);
       const old = props.tags;
       props.tags = [...(Array.isArray(old) ? old : []), ...tags];

@@ -150,7 +150,6 @@ export const de: Strings = {
     tempo: "Tempo",
     time: "Takt",
     duration: "Dauer",
-    tags: "Tags",
   },
 
   newSong: {
