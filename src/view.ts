@@ -1194,7 +1194,7 @@ export class ChordProView extends TextFileView {
   previewText(): void {
     const p = this.pop;
     if (p?.mode !== "text") return;
-    this.popText.style.height = "";
+    this.popText.style.removeProperty("height");
     this.popText.style.height = this.popText.scrollHeight + this.popText.offsetHeight - this.popText.clientHeight + "px";
     const line = this.line(p.li), el = this.lineEl(p.li);
     if (!line || !el) return;
