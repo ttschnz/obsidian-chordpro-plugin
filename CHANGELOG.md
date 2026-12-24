@@ -2,7 +2,7 @@
 
 The release workflow uses the section of the released version as the GitHub release notes.
 
-## Unreleased
+## 0.1.4
 
 - **Chord numbers**: the reading view and chord editing can show chords as Nashville numbers, counted from
   the song's key: G, C, D7 and Em in G major are 1, 4, 5⁷ and 6-. Minor keys count from their relative major.

@@ -1,7 +1,7 @@
 {
 	"id": "chordpro-songs",
 	"name": "ChordPro Songs",
-	"version": "0.1.3",
+	"version": "0.1.4",
 	"minAppVersion": "1.5.0",
 	"description": "View, edit and transpose ChordPro song files: drag chords, show chord tones and key signatures, play in another key, export to PDF.",
 	"author": "ttschnz",
