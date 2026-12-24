@@ -18,7 +18,7 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
   - Key signature on a staff. Click it to switch between treble and bass clef.
   - Key detection when the song has no `{key}`.
   - Transposing that spells chords correctly for the target key (F♯ in D major, G♭ in E♭ minor).
-- **Uses the whole screen**: long songs flow into several columns. If a song is longer than one screen, swipe to turn pages; tap the left or right side to move one column. There is also a fullscreen mode; there a song that needs less than the screen is scaled up to fill it and centred (only scaled, never re-wrapped).
+- **Uses the whole screen**: long songs flow into several columns. If a song is longer than one screen, swipe to turn pages; tap the left or right side to move one column. There is also a fullscreen mode; there a song that needs less than the screen is centred, at the text size you set.
 - **New songs**: paste lyrics, chords-over-lyrics text or ChordPro, and the plugin converts it. German chord names (H, B, fis) are converted if you want.
 - **PDF export** of a song, or of a whole folder as a songbook, rendered by ChordPro itself (see [PDF export](#pdf-export)).
 - **Songs in Bases**: a song's ChordPro metadata (artist, key, album, a Spotify link, tags …) works as its properties, so a base can list, filter, sort and group your songs (see [Song properties and Bases](#song-properties-and-bases)).

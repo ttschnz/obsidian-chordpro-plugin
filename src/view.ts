@@ -64,8 +64,6 @@ interface Chunk {
 
 // columns: gap between columns (the rule is in its middle), padding of the song
 const GAP = 40, PAD_X = 24, PAD_Y = 16;
-// fullscreen fit: margin to the screen edges, and the largest scale
-const FIT_MARGIN = 24, FIT_MAX = 3;
 /** What is drawn of a song (text, chords, labels), as opposed to the boxes around it. */
 const INK = ".cp-title, .cp-subtitle, .cp-meta, .cp-comment, .cp-directive, .cp-raw, .cp-section-label, .cp-word";
 
@@ -132,7 +130,7 @@ export class ChordProView extends TextFileView {
 
   fullscreen = false;
   realFullscreen = false;
-  /** the song is scaled and centred to fill the screen (see fitToScreen) */
+  /** the song fits on the screen and is centred there (see centerOnScreen) */
   fitted = false;
   outsideDoc: Document | null = null;
 
@@ -356,7 +354,7 @@ export class ChordProView extends TextFileView {
   layoutColumns(): void {
     this.unfit();
     this.layoutColumnsUnfitted();
-    this.fitToScreen();
+    this.centerOnScreen();
   }
 
   private layoutColumnsUnfitted(): void {
@@ -496,13 +494,14 @@ export class ChordProView extends TextFileView {
   }
 
   /**
-   * Fullscreen reading view, when the song needs less than the screen: fill it. Only transforms,
-   * after the layout is done, so no line wraps differently and none moves to another column:
+   * Fullscreen reading view, when the song needs less than the screen: centre it, at the text size
+   * the user chose. The song only moves, after the layout is done, so no line wraps differently and
+   * none goes to another column:
    *  - columns slide left to close the room after their widest line (each column as a whole)
-   *  - the song is scaled up (at most FIT_MAX) to fill the screen, and centred.
+   *  - the song as a whole goes to the middle of the screen.
    * Measured on what is drawn (INK), not on the boxes, which are wider than the text.
    */
-  fitToScreen(): void {
+  centerOnScreen(): void {
     const song = this.songEl, sc = this.scrollEl;
     if (!this.fullscreen || this.mode !== "view" || this.paged || !sc.clientWidth) return;
     const inkRect = (root: Element): DOMRect | null => {
@@ -517,33 +516,30 @@ export class ChordProView extends TextFileView {
       for (const el of root.querySelectorAll(".cp-chorus")) l = Math.min(l, el.getBoundingClientRect().left); // its rule
       return r > l ? new DOMRect(l, t, r - l, b - t) : null;
     };
+    sc.addClass("cp-scroll-fit"); // first: a scrollbar that goes away moves the middle
     const cols = this.colLayout ? [...this.colLayout.row.querySelectorAll<HTMLElement>(":scope > .cp-col")] : [];
     if (cols.length > 1) {
       // every column as wide as the widest text in any of them
       const lefts = cols.map((c) => c.getBoundingClientRect().left + parseFloat(getComputedStyle(c).paddingLeft));
       const widest = Math.max(...cols.map((c, i) => (inkRect(c)?.right ?? lefts[i]) - lefts[i]));
-      const slack = Math.max(0, cols[0].getBoundingClientRect().width - widest);
+      const slack = Math.max(0, Math.floor(cols[0].getBoundingClientRect().width - widest));
       cols.forEach((c, i) => { if (i) c.style.transform = `translateX(${-i * slack}px)`; });
     }
     const ink = inkRect(song);
-    const W = sc.clientWidth - 2 * FIT_MARGIN, H = sc.clientHeight - 2 * FIT_MARGIN;
+    const W = sc.clientWidth - 2 * PAD_X, H = sc.clientHeight - 2 * PAD_Y;
     if (!ink || ink.width > W + 1 || ink.height > H + 1) { this.unfit(); return; } // doesn't fit: normal layout
-    const s = Math.max(1, Math.min(W / ink.width, H / ink.height, FIT_MAX));
+    // from where the ink is in the scroller's content to the middle; whole pixels keep the text sharp
+    const box = sc.getBoundingClientRect();
+    const x = Math.round((sc.clientWidth - ink.width) / 2 - (ink.left - box.left - sc.clientLeft + sc.scrollLeft));
+    const y = Math.round((sc.clientHeight - ink.height) / 2 - (ink.top - box.top - sc.clientTop + sc.scrollTop));
     sc.scrollTo(0, 0);
-    const box = sc.getBoundingClientRect(), se = song.getBoundingClientRect();
-    // song-local position of the ink, and where it goes: centred in the scroller
-    const x = (sc.clientWidth - ink.width * s) / 2 - (se.left - box.left - sc.clientLeft) - s * (ink.left - se.left);
-    const y = (sc.clientHeight - ink.height * s) / 2 - (se.top - box.top - sc.clientTop) - s * (ink.top - se.top);
-    song.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
-    song.addClass("cp-fit");
-    sc.addClass("cp-scroll-fit");
+    song.style.transform = `translate(${x}px, ${y}px)`;
     this.fitted = true;
   }
 
   unfit(): void {
     this.fitted = false;
     this.songEl.style.removeProperty("transform");
-    this.songEl.removeClass("cp-fit");
     this.scrollEl.removeClass("cp-scroll-fit");
     for (const c of this.songEl.querySelectorAll<HTMLElement>(".cp-col")) c.style.removeProperty("transform");
   }

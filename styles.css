@@ -48,9 +48,8 @@
 .cp-scroll { flex: 1; overflow: auto; position: relative; }
 /* paged columns: the plugin turns pages/columns itself (swipe, tap, wheel, keys) */
 .cp-scroll.cp-scroll-paged { overflow: hidden; touch-action: pinch-zoom; overscroll-behavior: contain; }
-/* fullscreen, fitted: the song is scaled and centred with a transform (fitToScreen); nothing to scroll */
+/* fullscreen, all of the song on screen: it is centred with a transform (centerOnScreen); nothing to scroll */
 .cp-scroll.cp-scroll-fit { overflow: hidden; }
-.cp-song.cp-fit { transform-origin: 0 0; }
 .cp-endmark { position: absolute; top: 0; width: 1px; height: 1px; pointer-events: none; }
 .cp-source { flex: 1; overflow: hidden; }
 .cp-source .cm-editor { height: 100%; padding: var(--size-4-4); }

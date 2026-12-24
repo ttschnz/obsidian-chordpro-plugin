@@ -14,6 +14,8 @@ The release workflow uses the section of the released version as the GitHub rele
 - **German user interface**: the plugin follows Obsidian's language. Languages without a translation show
   English; adding one takes a single file (see "Translations" in the README).
 - Annotations (`[*text]`) show without the asterisk.
+- Fullscreen: a song that needs less than the screen keeps the text size set with the zoom buttons and is
+  centred. It is no longer scaled up to fill the screen, which made the text of short songs far too large.
 
 ## 0.1.3
 
