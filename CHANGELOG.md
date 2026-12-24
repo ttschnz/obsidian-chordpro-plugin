@@ -18,6 +18,12 @@ The release workflow uses the section of the released version as the GitHub rele
   centred. It is no longer scaled up to fill the screen, which made the text of short songs far too large.
 - Tags (`{meta: tags …}`) no longer show in the reading view and in chord editing, only in source mode.
   They still work as properties.
+- **Chord numbers**: the reading view can show chords as Nashville numbers, counted from the song's key:
+  G, C, D7 and Em in G major are 1, 4, 5⁷ and 6-. Minor keys count from their relative major. Switch it with
+  "Numbers" in the toolbar, in the settings or with the command "Reading view: toggle chord numbers". Files
+  keep the chord names.
+- The key F♯ major (`{key: F#}`, or F♯ picked as the key to play in or transpose to) is no longer read as
+  F major. The same goes for C♯ major, and for keys written with the characters ♯ and ♭.
 
 ## 0.1.3
 

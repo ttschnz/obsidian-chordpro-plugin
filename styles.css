@@ -107,6 +107,7 @@
 .cp-textrow:empty::after { content: "\200b"; } /* a chord after the last word keeps its text line, so it stays on the chord row */
 .cp-chord-only .cp-textrow { line-height: .4em; }
 .cp-chord { color: var(--cp-chord-color); display: inline-flex; flex-direction: column; align-items: flex-start; white-space: nowrap; }
+.cp-chord sup { font-size: .7em; line-height: 0; vertical-align: .45em; } /* chord numbers, 5⁷: the row keeps its height */
 .cp-tones { font: var(--font-normal) .7em/1.2 var(--font-interface); color: var(--text-muted); }
 .cp-bass { color: var(--color-blue); font-weight: var(--font-bold); }
 

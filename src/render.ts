@@ -18,6 +18,8 @@ export interface RenderOptions {
   sel?: ChordRef | null;
   /** display transform (view-mode transposition) */
   chordName?: ((name: string) => string) | null;
+  /** chords as numbers, from the name in the document; null: not a chord, shown by its name */
+  chordNumber?: ((name: string) => th.NumberPart[] | null) | null;
   /** show chord tones */
   tones?: boolean;
   /** German note names, for chords and their tones */
@@ -59,6 +61,14 @@ export function tonesEl(name: string, german?: boolean): HTMLElement | null {
     b.title = t.bassInChord ? ui.chord.bassInChord : ui.chord.bassNotInChord;
   }
   return span;
+}
+
+/** Fill `parent` with a chord as a number, the raised parts (the 7 of 5⁷) as superscript. */
+function appendNumber(parent: HTMLElement, parts: th.NumberPart[]): void {
+  for (const p of parts) {
+    if (p.sup) el(parent, "sup", null, p.text);
+    else parent.append(p.text);
+  }
 }
 
 /** Render `doc` into `root`. */
@@ -134,7 +144,9 @@ function renderLyric(line: cp.LyricLine, li: number, opts: RenderOptions, show: 
         el(ch, "b", null, c.name.slice(1));
       } else {
         const name = show(c.name);
-        el(ch, "b", null, opts.german ? th.germanChord(name) : name);
+        const number = opts.chordNumber?.(c.name);
+        if (number) appendNumber(el(ch, "b"), number);
+        else el(ch, "b", null, opts.german ? th.germanChord(name) : name);
         if (opts.tones) { const te = tonesEl(name, opts.german); if (te) ch.append(te); }
       }
       if (opts.interactive) {

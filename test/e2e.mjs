@@ -92,6 +92,41 @@ try {
   await js(`${V}.setViewOffset(0)`);
   console.log("✓ reading view: clicks inert, transposition display-only");
 
+  // ---- chord numbers: counted from the key, the same when transposed, reading view only
+  const chordsShown = () => js(`[...document.querySelectorAll(".cp-chord b")].map((e) => e.innerHTML).join(" ")`);
+  const numbersToggle = `[...document.querySelectorAll(".cp-toggle")].find((l) => l.textContent.includes("Numbers"))`;
+  const lineHeight = () => js(`document.querySelector(".cp-mode-view .cp-line").getBoundingClientRect().height`);
+  assert.equal(await chordsShown(), "G D Bm");
+  const plainHeight = await lineHeight();
+  await js(`${numbersToggle}.querySelector("input").click()`);
+  await waitFor(async () => (await chordsShown()) === "1 5 3-", "chord numbers");
+  await js(`${V}.setViewOffset(3)`);
+  assert.equal(await chordsShown(), "1 5 3-", "the same in another key");
+  assert.match(await js(`document.querySelector(".cp-toolbar .cp-label").textContent`), /^B♭ major$/, "the toolbar names the key");
+  await js(`${V}.setViewOffset(0)`);
+  await js(`${V}.setViewData(${JSON.stringify(ORIGINAL.replace("[D]", "[D7/F#]"))}, false)`);
+  assert.equal(await chordsShown(), "1 5<sup>7</sup>/7 3-");
+  assert.equal(await lineHeight(), plainHeight, "raised numbers don't change the line height");
+  await shot("02-view-numbers");
+  // minor keys count from the relative major, and the toolbar says so
+  const keyInfo = () => js(`[...document.querySelectorAll(".cp-toolbar .cp-group:first-child > .cp-label, .cp-toolbar .cp-group:first-child > .cp-muted")].map((e) => e.textContent).join(" ")`);
+  assert.equal(await keyInfo(), "G major (Guessed)");
+  await js(`${V}.setViewData(${JSON.stringify("{key: Bm}\n" + ORIGINAL)}, false)`);
+  assert.equal(await chordsShown(), "4 1 6-");
+  assert.equal(await keyInfo(), "B minor (1 = D)");
+  await js(`${V}.setViewData(${JSON.stringify(ORIGINAL)}, false)`);
+  await js(`${V}.setMode("edit")`);
+  assert.equal(await chordsShown(), "G D Bm", "chord editing shows the names in the file");
+  assert.equal(await js(`!!${numbersToggle}`), false, "no numbers toggle in chord editing");
+  await js(`${V}.setMode("view")`);
+  assert.equal(await chordsShown(), "1 5 3-");
+  await js(`app.workspace.setActiveLeaf(${V}.leaf); app.commands.executeCommandById("chordpro-songs:toggle-numbers")`);
+  await waitFor(async () => (await chordsShown()) === "G D Bm", "numbers off again");
+  assert.equal(await js(`app.plugins.plugins["chordpro-songs"].settings.numbers`), false);
+  await js(`${V}.save()`);
+  assert.equal(disk(SONG), ORIGINAL, "file unchanged by chord numbers");
+  console.log("✓ reading view: chord numbers");
+
   // ---- text size: zoom buttons and reset
   const zoomLabel = () => js(`document.querySelector(".cp-toolbar .cp-zoom-reset")?.textContent`);
   await js(`app.plugins.plugins["chordpro-songs"].settings.viewFontSize = 20; ${V}.refresh()`);

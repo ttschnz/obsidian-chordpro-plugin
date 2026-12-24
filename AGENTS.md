@@ -31,7 +31,7 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 | `src/render.ts` | Renders a parsed song into the DOM |
 | `src/meta.ts`, `src/properties.ts` | Song metadata as properties: `meta.ts` turns directives into a frontmatter-like object (unit-tested); `properties.ts` answers `metadataCache.getFileCache()` for songs so Bases sees them, and refuses `processFrontMatter()` on songs. Obsidian has no API for properties of other file types, so this wraps those two methods; `test/e2e-bases.mjs` checks it against the real app |
 | `src/chordpro.ts` | Parser and serializer, chord edit operations, plain-text import. **The round trip must be lossless**: `serialize(parse(text)) === text` |
-| `src/theory.ts` | Chord tones, keys, key signatures, transposition |
+| `src/theory.ts` | Chord tones, keys, key signatures, transposition, chord numbers |
 | `src/source-editor.ts` | CodeMirror 6 source editor |
 | `src/modals.ts` | New song, confirm dialog |
 | `src/search.ts`, `src/text-search.ts` | Search song text: the modal and an index of the songs folder's song files (walked from that folder, never `vault.getFiles()`), kept up to date through vault events (`search.ts`); normalizing and matching without Obsidian, unit-tested (`text-search.ts`) |

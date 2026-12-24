@@ -14,6 +14,7 @@ export const en = {
     toggleTones: "Toggle chord tones",
     toggleFullscreen: "Toggle fullscreen",
     toggleGerman: "Toggle German note names",
+    toggleNumbers: "Reading view: toggle chord numbers",
     exportPdf: "Export song as PDF (ChordPro)",
   },
 
@@ -37,6 +38,8 @@ export const en = {
     tonesDesc: "Show the notes of every chord.",
     german: "German note names",
     germanDesc: "Chords, tones and keys as H, B, Fis and fis-Moll. You also type chords that way; files keep the English names.",
+    numbers: "Chord numbers",
+    numbersDesc: "In the reading view, show chords as Nashville numbers, counted from the song's key: in G major, G, C, D and Em are 1, 4, 5 and 6-. Minor keys count from the relative major.",
     viewFontSize: "Reading view text size",
     editFontSize: "Editing text size",
     transpositions: "Reading view transpositions",
@@ -87,6 +90,10 @@ export const en = {
     columnsTip: "Use the full width: several columns instead of scrolling down",
     german: "German names",
     germanTip: "H, B, Fis, fis-Moll for chords, tones and keys (files keep the English names)",
+    numbers: "Numbers",
+    numbersTip: "Chords as Nashville numbers: in G major, G, C, D and Em are 1, 4, 5 and 6- (file unchanged)",
+    /** in minor keys with chord numbers: the note that is 1 */
+    numberOne: (tonic: string) => `(1 = ${tonic})`,
     previousPage: "Previous page (PageUp)",
     nextPage: "Next page (PageDown / Space)",
     smallerText: "Smaller text",

@@ -88,7 +88,7 @@ export default class ChordProPlugin extends Plugin {
       if (!checking) fn(v);
       return true;
     };
-    const toggle = (key: "tones" | "german") => () => { this.settings[key] = !this.settings[key]; void this.saveSettings(); this.refreshViews(); };
+    const toggle = (key: "tones" | "german" | "numbers") => () => { this.settings[key] = !this.settings[key]; void this.saveSettings(); this.refreshViews(); };
     this.addCommand({ id: "new-song", name: ui.commands.newSong, callback: () => new NewSongModal(this.app, this).open() });
     this.addCommand({ id: "search-text", name: ui.commands.searchText, callback: () => new SongSearchModal(this.app, this).open() });
     this.addCommand({ id: "toggle-reading", name: ui.commands.toggleReading, checkCallback: withView((v) => v.toggleReading()) });
@@ -100,6 +100,7 @@ export default class ChordProPlugin extends Plugin {
     this.addCommand({ id: "toggle-tones", name: ui.commands.toggleTones, callback: toggle("tones") });
     this.addCommand({ id: "toggle-fullscreen", name: ui.commands.toggleFullscreen, checkCallback: withView((v) => { void v.setFullscreen(!v.fullscreen); }, (v) => v.mode !== "source") });
     this.addCommand({ id: "toggle-german", name: ui.commands.toggleGerman, callback: toggle("german") });
+    this.addCommand({ id: "toggle-numbers", name: ui.commands.toggleNumbers, checkCallback: withView(toggle("numbers"), (v) => v.mode === "view") });
     this.addCommand({
       id: "export-pdf", name: ui.commands.exportPdf,
       checkCallback: withView((v) => { if (v.file) void this.pdf([v.file], v.file.basename); }, () => canExportPdf()),
@@ -150,6 +151,7 @@ class ChordProSettingTab extends PluginSettingTab {
         { name: s.columns, desc: s.columnsDesc, control: { type: "toggle", key: "columns" } },
         { name: s.tones, desc: s.tonesDesc, control: { type: "toggle", key: "tones" } },
         { name: s.german, desc: s.germanDesc, control: { type: "toggle", key: "german" } },
+        { name: s.numbers, desc: s.numbersDesc, control: { type: "toggle", key: "numbers" } },
         { name: s.viewFontSize, control: { type: "slider", key: "viewFontSize", min: 12, max: 40, step: 1 } },
         { name: s.editFontSize, control: { type: "slider", key: "editFontSize", min: 12, max: 32, step: 1 } },
         { name: s.transpositions, render: (setting) => this.transpositionsRow(setting) },

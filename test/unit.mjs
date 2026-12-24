@@ -150,6 +150,9 @@ test("keys & signatures", () => {
   assert.equal(sig("Eb"), "3b Bb Eb Ab");
   assert.equal(sig("C"), "0 ");
   assert.equal(sig("h"), "2# F# C#");
+  for (const [k, v] of Object.entries({ "F#": "F#", "C#": "C#", "F♯": "F#", "B♭": "Bb", "F# major": "F#", "F#-Dur": "F#", "G (capo 2)": "G" })) assert.equal(th.keyValue(th.parseKey(k)), v, k);
+  for (const k of [...th.commonKeys(false), ...th.commonKeys(true)]) assert.deepEqual(th.parseKey(th.keyValue(k)), k);
+  assert.equal(th.parseKey("Abend"), null);
   assert.equal(th.keyName(th.parseKey("F#m"), true), "fis-Moll");
   assert.equal(th.keyName(th.parseKey("Bb"), true), "B-Dur");
   assert.equal(th.keyName(th.parseKey("A")), "A major");
@@ -177,6 +180,35 @@ test("transpose", () => {
   assert.deepEqual(["A2(no3)", "(A2(no3))", "(D/F#)", "D(4)", "(A", "D/A)"].map(v), ["B2(no3)", "(B2(no3))", "(E/G#)", "E(4)", "(B", "E/B)"]); // brackets kept
   assert.equal(th.keyValue(th.shiftKey(th.parseKey("A"), 1)), "Bb");
   assert.equal(th.keyValue(th.shiftKey(th.parseKey("Em"), -1)), "Ebm");
+});
+test("chord numbers", () => {
+  // raised parts in <>
+  const num = (key) => { const f = th.chordNumbers(th.parseKey(key)); return (c) => f(c)?.map((p) => (p.sup ? `<${p.text}>` : p.text)).join("") ?? null; };
+  const check = (key, cases) => { for (const [c, e] of Object.entries(cases)) assert.equal(num(key)(c), e, `${c} in ${key}`); };
+  check("G", { G: "1", Am: "2-", Bm: "3-", C: "4", D: "5", Em: "6-", "F#dim": "7°", F: "♭7", Bb: "♭3", "C#dim": "♯4°", Ab: "♭2", "G#°": "♯1°", Eb: "♭6", A: "2" });
+  // minor keys count from their relative major
+  check("Am", { Am: "6-", Bdim: "7°", C: "1", Dm: "2-", Em: "3-", E7: "3<7>", F: "4", G: "5", "G#dim": "♯5°", "G/B": "5/7", "E/G#": "3/♯5" });
+  check("F#m", { "F#m": "6-", D: "4", A: "1", E: "5" });
+  check("Ebm", { Ebm: "6-", Gb: "1", "F#": "1", Cb: "4", B: "4", Bb7: "3<7>" });
+  // what follows a number is raised, so it can't be read as part of it; the same symbols however the song writes them
+  check("C", { G7: "5<7>", C5: "1<5>", C4: "1<4>", Cmaj7: "1<maj7>", CM7: "1<M7>", Am7: "6-<7>", Amin7: "6-<7>", "A-7": "6-<7>", "Am(maj7)": "6-<(maj7)>", Dsus4: "2<sus4>", "C6/9": "1<6/9>", "C6/9/E": "1<6/9>/3",
+    "G7/B": "5<7>/7", "C/Bb": "1/♭7", "Bm7b5": "7-<7b5>", "Bø": "7ø", "Bdim7": "7°<7>", "B°7": "7°<7>", "G+": "5<+>", Gaug: "5<+>", "G+7/B": "5<+7>/7", "G7(b9)": "5<7(b9)>", "C2(no3)": "1<2(no3)>", "B♭7": "♭7<7>" });
+  // brackets: chords in them are numbered, brackets around a chord stay on the line
+  check("D", { "D(A7)": "1(5<7>)", "D(bm)": "1(6-)", "A(D/F#)": "5(1/3)", "G(asus)/B": "4(5<sus>)/6", "(D)": "(1)", "(A7)": "(5<7>)", "(A": "(5", "D/A)": "1/5)", "(A2(no3))": "(5<2(no3)>)" });
+  // spellings that avoid Cb and Fb, or mix sharps and flats
+  check("Eb", { B: "♭6", "B/F#": "♭6/♭3", "Ebm/F#": "1-/♭3", Bdim: "♯5°", Db: "♭7", Cb: "♭6" });
+  check("G#m", { "G#m": "6-", Gdim: "♯5°", "D#7/G": "3<7>/♯5" });
+  check("Db", { "C#": "1", "F#": "4", B: "♭7", E: "♭3" });
+  check("A", { Db: "3", Gb: "6", Ab: "7" });
+  check("F#", { Db: "5", Bb: "3", F: "7", B: "4", "E#dim": "7°" });
+  check("C", { "G#": "♭6", "G#dim": "♯5°", Abdim: "♭6°", "D#°7": "♭3°<7>", "E/G#": "3/♯5", "B/D#": "7/♭3" });
+  // the numbers don't depend on the key a song is played in
+  const song = ["G", "D/F#", "Em7", "C", "F", "A7", "Bb", "Eb/G"];
+  for (const k of th.commonKeys(false)) assert.deepEqual(song.map(th.transposer(th.parseKey("G"), k)).map(num(th.keyValue(k))), song.map(num("G")), th.keyValue(k));
+  const minor = ["Em", "D/F#", "G", "C", "Am7", "B7/D#", "A", "D#dim"];
+  for (const k of th.commonKeys(true)) assert.deepEqual(minor.map(th.transposer(th.parseKey("Em"), k)).map(num(th.keyValue(k))), minor.map(num("Em")), th.keyValue(k));
+  assert.deepEqual(minor.map(num("Em")), minor.map(num("G")), "a minor key has the numbers of its relative major");
+  for (const t of ["*(to Bridge:", "Bridge", "Bass", "N.C.", "", "H7", "fis"]) assert.equal(num("G")(t), null, t);
 });
 console.log("ok: theory");
 

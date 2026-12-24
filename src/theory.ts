@@ -1,4 +1,4 @@
-// Pure music theory helpers: chord tones, keys, key signatures, transposition.
+// Pure music theory helpers: chord tones, keys, key signatures, transposition, chord numbers.
 // Notes are {letter: "C".."B", acc: -2..2}. No DOM; tested by test/unit.mjs.
 
 const LETTERS = ["C", "D", "E", "F", "G", "A", "B"] as const;
@@ -145,13 +145,18 @@ export function germanChord(name: string): string {
  */
 function replaceInnerChords(suffix: string, fn: (name: string) => string): string {
   return suffix.replace(/\(([^()]*)\)/g, (all, inner: string) => {
-    if (/^b+\d/.test(inner)) return all; // an altered note, not a B chord
-    const lower = /^[a-g]/.test(inner);
-    const name = lower ? inner.replace(/(^|\/)[a-g]/g, (l) => l.toUpperCase()) : inner;
-    if (!CHORD_NAME_RE.test(name)) return all;
+    const name = innerChord(inner);
+    if (name === null) return all;
     const out = fn(name);
-    return `(${lower ? out.replace(/(^|\/)[A-H]/g, (l) => l.toLowerCase()) : out})`;
+    return `(${name !== inner ? out.replace(/(^|\/)[A-H]/g, (l) => l.toLowerCase()) : out})`;
   });
+}
+
+/** The chord in the text of a bracket after a chord, with capitals, or null: "gsus" → "Gsus", "no3" → null. */
+function innerChord(inner: string): string | null {
+  if (/^b+\d/.test(inner)) return null; // an altered note, not a B chord
+  const name = /^[a-g]/.test(inner) ? inner.replace(/(^|\/)[a-g]/g, (l) => l.toUpperCase()) : inner;
+  return CHORD_NAME_RE.test(name) ? name : null;
 }
 
 /** Intervals of a chord suffix as [degree, semitones] pairs, in display order. */
@@ -210,7 +215,8 @@ export function chordTones(name: string): ChordTones | null {
 export function parseKey(str: string | null | undefined): Key | null {
   if (!str) return null;
   const s = str.trim();
-  const m = /^([A-Ha-h])(is|es|s|#|b|♯|♭)?\s*-?\s*(m(?!aj)|min|minor|moll|dur|major|maj)?\b/i.exec(s);
+  // (no \b at the end: there is none after "F#", which would then be read as F)
+  const m = /^([A-Ha-h])(is|es|s|#|b|♯|♭)?\s*-?\s*(m(?!aj)|min|minor|moll|dur|major|maj)?(?![\w#♯♭])/i.exec(s);
   if (!m) return null;
   const letter = m[1], a = m[2] ?? "";
   const german = /^(is|es|s)$/.test(a) || /moll|dur/i.test(m[3] ?? "") || /^[Hh]$/.test(letter);
@@ -315,20 +321,25 @@ export function detectKey(chordNames: string[]): Key | null {
 // ---------------------------------------------------------- transposition
 
 /**
- * Build a transposer from key `from` to key `to`. Notes move by the interval
- * between the tonics, keeping letter steps so spelling follows the new key
- * (C# in A becomes E in C); odd results fall back to the new key's accidentals.
+ * Moves notes from key `from` to key `to`: by the interval between the tonics,
+ * keeping letter steps so spelling follows the new key (C# in A becomes E in C);
+ * odd results fall back to the new key's accidentals.
  */
-export function transposer(from: Key, to: Key): (name: string) => string {
+function noteMover(from: Key, to: Key): (n: Note) => Note {
   const semis = (((pc(to.tonic) - pc(from.tonic)) % 12) + 12) % 12;
   const steps = (LETTERS.indexOf(to.tonic.letter) - LETTERS.indexOf(from.tonic.letter) + 7) % 7;
   const preferFlats = keySignature(to).type === "b";
-  const move = (n: Note): Note => {
+  return (n) => {
     const letter = LETTERS[(LETTERS.indexOf(n.letter) + steps) % 7];
     let acc = (((pc(n) + semis - NAT[letter]) % 12) + 12) % 12;
     if (acc > 6) acc -= 12;
     return simplify({ letter, acc }, preferFlats);
   };
+}
+
+/** Build a transposer of chord names from key `from` to key `to`. */
+export function transposer(from: Key, to: Key): (name: string) => string {
+  const move = noteMover(from, to);
   const transpose = (name: string): string => {
     const c = parseChord(name);
     if (!c) return name;
@@ -341,4 +352,65 @@ export function transposer(from: Key, to: Key): (name: string) => string {
 export function shiftKey(key: Key, semis: number): Key {
   const p = (((pc(key.tonic) + semis) % 12) + 12) % 12;
   return commonKeys(key.minor)[p]; // the common keys are listed by pitch class
+}
+
+// ---------------------------------------------------------- chord numbers
+
+/** A piece of a chord shown as a number. `sup` pieces are raised, so that G7 in C reads 5⁷ and not 57. */
+export interface NumberPart {
+  text: string;
+  sup: boolean;
+}
+
+// the quality at the start of a suffix, and how number charts write it: 6-⁷, 7°, 5⁺
+const NUMBER_QUALITY_RE = /^(?:min|m(?!aj)|dim|aug|[-+°ø])/;
+const NUMBER_QUALITIES: Partial<Record<string, string>> = { m: "-", min: "-", dim: "°", aug: "+" };
+
+/**
+ * Chords as Nashville numbers: the degree of the root in the major scale. In G: C → 4, Em → 6-,
+ * D7/F# → 5⁷/7, and F, outside the scale, → ♭7. Minor keys count from their relative major, as
+ * number charts do: in Am, Am → 6-, C → 1, E7 → 3⁷. The function returns null for text that isn't a chord.
+ */
+export function chordNumbers(key: Key): (name: string) => NumberPart[] | null {
+  // moved to C, the letters C D E F G A B are the degrees 1 to 7
+  const toC = noteMover({ tonic: majorTonic(key), minor: false }, { tonic: { letter: "C", acc: 0 }, minor: false });
+  // Songs don't always spell a root by its degree (B for Cb in Eb, G for F## in G#m), so where charts have
+  // a usual name for a pitch, that one is used: ♭3 and ♭7, not ♯2 and ♯6; ♯5 if it is `leading` up to 6, else ♭6.
+  const number = (n: Note, leading: boolean): string => {
+    const { letter, acc } = toC(n);
+    const degree = LETTERS.indexOf(letter) + 1;
+    if (pc({ letter, acc }) === 8) return leading ? "♯5" : "♭6";
+    if (acc > 0 && (degree === 2 || degree === 6)) return "♭" + String(degree + 1);
+    return (acc > 0 ? "♯" : acc < 0 ? "♭" : "") + String(degree);
+  };
+  const convert = (name: string): NumberPart[] | null => {
+    const m = CHORD_NAME_RE.exec(name);
+    const root = m && parseNote(m[2]);
+    if (!root) return null;
+    const suffix = m[3], bass = m[4] ? parseNote(m[4]) : null;
+    const parts: NumberPart[] = [];
+    const add = (text: string, sup: boolean): void => {
+      const last = parts[parts.length - 1];
+      if (last?.sup === sup) last.text += text;
+      else parts.push({ text, sup });
+    };
+    const quality = NUMBER_QUALITY_RE.exec(suffix)?.[0] ?? "";
+    const diminished = chordIntervals(suffix).some(([degree, semis]) => degree === 5 && semis === 6);
+    const symbol = NUMBER_QUALITIES[quality] ?? quality;
+    add(m[1] + number(root, diminished && root.acc >= 0), false); // G#dim in C: ♯5°, but Abdim: ♭6°
+    if (symbol) add(symbol, symbol === "+");
+    // the rest of the suffix is raised, except chords in brackets, A(D), and brackets around the whole chord
+    for (const [piece] of suffix.slice(quality.length).matchAll(/\([^()]*\)|[()\s]+|[^()\s]+/g)) {
+      const chord = piece.startsWith("(") ? innerChord(piece.slice(1, -1)) : null;
+      const inner = chord === null ? null : convert(chord);
+      if (inner) {
+        add("(", false);
+        for (const p of inner) add(p.text, p.sup);
+        add(")", false);
+      } else add(piece, !/^[()\s]+$/.test(piece));
+    }
+    if (bass) add("/" + number(bass, (pc(bass) - pc(root) + 12) % 12 === 4) + m[5], false); // E/G# in C: 3/♯5
+    return parts;
+  };
+  return convert;
 }

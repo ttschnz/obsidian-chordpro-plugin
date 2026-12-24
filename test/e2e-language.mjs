@@ -72,7 +72,7 @@ try {
   await js(`app.plugins.plugins["chordpro-songs"].settings.tones = true; app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath("songs/a.cho"))`);
   await waitFor(() => js(`!!document.querySelector(".cp-mode-view .cp-chord")`), "song open");
   let t = await texts("reading view", LEAF);
-  has(t, "Interpret: Qq", "Takt: 3/4", "Arrangement: Qq", "Strophe 1", "Refrain", "Tabulatur", "Akkordraster", "Spielen in", "E-Dur (Original)", "Akkordtöne", "Spalten", "Deutsche Akkorde", "Vollbild", "Akkorde bearbeiten",
+  has(t, "Interpret: Qq", "Takt: 3/4", "Arrangement: Qq", "Strophe 1", "Refrain", "Tabulatur", "Akkordraster", "Spielen in", "E-Dur (Original)", "Akkordtöne", "Spalten", "Deutsche Akkorde", "Stufen", "Vollbild", "Akkorde bearbeiten",
     "E-Dur: 4 Kreuze – klicken für Bassschlüssel", "Basston (gehört zum Akkord)", "Basston (gehört nicht zum Akkord)");
   await shot("de-view");
   await js(`${V}.setViewOffset(-2)`);
@@ -112,7 +112,7 @@ try {
   const TAB = `[app.setting.pluginTabs.find((t) => t.id === "chordpro-songs").containerEl]`;
   await waitFor(() => js(`${TAB}[0].textContent.includes("Nicht installiert")`), "settings");
   const s = de.settings;
-  has(await texts("settings", TAB), s.defaultMode, s.modeEdit, s.songsFolder, s.songsFolderDesc, s.columnsDesc, s.tonesDesc, s.germanDesc, s.viewFontSize, s.editFontSize, s.transpositions, s.transpositionsNone,
+  has(await texts("settings", TAB), s.defaultMode, s.modeEdit, s.songsFolder, s.songsFolderDesc, s.columnsDesc, s.tonesDesc, s.germanDesc, s.numbers, s.numbersDesc, s.viewFontSize, s.editFontSize, s.transpositions, s.transpositionsNone,
     s.transpositionsReset, s.properties, s.propertiesDesc, s.pdfHeading, s.engine, s.engineDownload, s.configPathDesc, s.pdfFolderDesc, s.openPdf);
   await shot("de-settings");
   console.log("✓ settings");

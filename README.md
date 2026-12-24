@@ -9,12 +9,13 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 - **`.cho` files are part of the vault**: `.cho`, `.chordpro`, `.chopro` and `.crd` files show up in the file explorer and quick switcher, and open in their own view.
 - **Search song text**: find songs by a few words of the lyrics, title or artist. Chords, accents and syllable hyphens don't get in the way (`uber allem` finds "ü[C]ber allem"), and the song opens at the matching line. It searches the songs folder set in the settings (default `songs`) and its subfolders. Obsidian's own search only looks inside Markdown files, so this is a separate search.
 - **Three modes**, switched with the buttons in the tab header:
-  - **Reading view**: display only. Transpose for playing, chord tones and German note names (H for B, B for B♭, Fis for F♯) change only what you see, never the file.
+  - **Reading view**: display only. Transpose for playing, chord tones, German note names (H for B, B for B♭, Fis for F♯) and chord numbers (1, 4, 5 for G, C, D in G major) change only what you see, never the file.
   - **Chord editing**: click a letter to add a chord, drag chords to move them, or select one and use the keyboard or the toolbar at the bottom.
   - **Source**: the raw ChordPro text, with chords and directives highlighted.
 - **English and German**: the plugin uses Obsidian's language (see [Translations](#translations) to add one).
 - **Theory help**:
   - Chord tones under every chord, with the bass note of slash chords marked. Handy on instruments where you pick which chord tone to play.
+  - Chords as numbers counted from the key (see [Chord numbers](#chord-numbers)).
   - Key signature on a staff. Click it to switch between treble and bass clef.
   - Key detection when the song has no `{key}`.
   - Transposing that spells chords correctly for the target key (F♯ in D major, G♭ in E♭ minor).
@@ -61,7 +62,22 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
     | Swipe | Page |
     | Tap the left third / elsewhere | One column back / forward |
 
-- **Commands** (all can get hotkeys): new song, toggle reading view, toggle source, transpose the reading view up, down or back to the original key, toggle chord tones, toggle German note names, toggle fullscreen, export song as PDF.
+- **Commands** (all can get hotkeys): new song, toggle reading view, toggle source, transpose the reading view up, down or back to the original key, toggle chord tones, toggle German note names, toggle chord numbers, toggle fullscreen, export song as PDF.
+
+## Chord numbers
+
+**Numbers** in the reading view's toolbar shows chords as numbers instead of names (the Nashville number system). The number is the step of the major scale the chord is built on, counted from the key of the song. A song has the same numbers in every key, so you can play it in any key from the same sheet.
+
+| Key | 1 | 2- | 3- | 4 | 5 | 6- | 7° |
+|---|---|---|---|---|---|---|---|
+| C major | C | Dm | Em | F | G | Am | Bdim |
+| G major | G | Am | Bm | C | D | Em | F♯dim |
+
+- Roots outside the major scale get an accidental: F in G major is ♭7.
+- A dash means minor: Em in G major is 6-. Diminished chords have a °, augmented ones a <sup>+</sup>. The rest of the chord is raised: D7 is 5<sup>7</sup>, Em7 is 6-<sup>7</sup>. The bass of a slash chord is a number too: G/B is 1/3.
+- Minor keys count from their relative major, as is usual in Nashville charts: in A minor, C is 1, so Am is 6-, F is 4, G is 5 and E7 is 3<sup>7</sup>. The toolbar then shows which note is 1.
+- The key is the song's first `{key}`. Without one it is guessed from the chords; if the guess is wrong, set **Key** in chord editing.
+- Chord tones stay note names, in the key set with **Play in**. Chord editing, the source and exported PDFs keep the chord names.
 
 ## Song properties and Bases
 
@@ -142,7 +158,7 @@ The plugin is written in strict TypeScript and bundled with esbuild. Development
 | `src/render.ts` | Renders a parsed song |
 | `src/meta.ts`, `src/properties.ts` | Song metadata as properties for Bases |
 | `src/chordpro.ts` | ChordPro parser and serializer, chord editing operations, text import |
-| `src/theory.ts` | Chord tones, keys, key signatures, transposition |
+| `src/theory.ts` | Chord tones, keys, key signatures, transposition, chord numbers |
 | `src/source-editor.ts` | The CodeMirror source editor |
 | `src/modals.ts` | New song and confirm dialogs |
 | `src/i18n/` | The plugin's text, one file per language (see [Translations](#translations)) |

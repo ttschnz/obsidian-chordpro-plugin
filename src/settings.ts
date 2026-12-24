@@ -20,6 +20,8 @@ export interface ChordProSettings {
   tones: boolean;
   /** German note names for tones and keys */
   german: boolean;
+  /** reading view: chords as Nashville numbers */
+  numbers: boolean;
   /** convert German chord names when typing chords */
   germanInput: boolean;
   /** key signature staff */
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Readonly<ChordProSettings> = {
   columns: true,
   tones: false,
   german: false,
+  numbers: false,
   germanInput: false,
   clef: "treble",
   viewFontSize: 20,
@@ -68,6 +71,7 @@ const VALID: { [K in SettingKey]: (v: unknown) => v is ChordProSettings[K] } = {
   columns: isBoolean,
   tones: isBoolean,
   german: isBoolean,
+  numbers: isBoolean,
   germanInput: isBoolean,
   clef: oneOf(CLEFS),
   viewFontSize: isNumber,

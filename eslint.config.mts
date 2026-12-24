@@ -4,7 +4,7 @@ import { globalIgnores, defineConfig } from 'eslint/config';
 
 // proper nouns and note names in UI text
 const SENTENCE_CASE = {
-	ignoreWords: ['ChordPro', 'German', 'PDF', 'PDFs', 'PATH', 'JSON', 'H', 'B', 'Fis', 'Moll', 'fis-Moll', 'Em', 'Space', 'Del'],
+	ignoreWords: ['ChordPro', 'German', 'PDF', 'PDFs', 'PATH', 'JSON', 'H', 'B', 'Fis', 'Moll', 'fis-Moll', 'Em', 'G', 'C', 'D', 'Nashville', 'Space', 'Del'],
 	ignoreRegex: [
 		'→Bm', // chord names
 		'“Chorus:”',

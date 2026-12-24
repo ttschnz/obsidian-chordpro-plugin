@@ -1,5 +1,5 @@
 // The view for .cho files. Three modes, like Obsidian's own:
-//   view   – read only; transpose / chord tones / German names change only the display
+//   view   – read only; transpose / chord tones / German names / numbers change only the display
 //   edit   – click to add chords, drag / keys to move, rename, remove (saved to the file)
 //   source – the ChordPro text in a CodeMirror editor
 import { TextFileView, Platform, setIcon, Notice } from "obsidian";
@@ -335,6 +335,7 @@ export class ChordProView extends TextFileView {
       interactive: !view,
       sel: this.sel,
       chordName: view ? this.viewTransposer() : null,
+      chordNumber: view ? this.viewNumbers() : null,
       tones: s.tones,
       german: s.german,
     });
@@ -712,6 +713,13 @@ export class ChordProView extends TextFileView {
     return th.transposer(key, th.shiftKey(key, off));
   }
 
+  /** Chords as numbers in the key the song is written in: they are the same in every key it is played in. */
+  viewNumbers(): ((name: string) => th.NumberPart[] | null) | null {
+    if (!this.plugin.settings.numbers) return null;
+    const { key } = this.currentKey();
+    return key && th.chordNumbers(key);
+  }
+
   async setViewOffset(semis: number): Promise<void> {
     if (!this.file) return;
     const v = ((semis % 12) + 18) % 12 - 6; // keep within −6…+5
@@ -739,6 +747,8 @@ export class ChordProView extends TextFileView {
       keyGroup.createSpan({ cls: "cp-label", text: shown ? keyLabel(shown, g) : ui.view.noChords });
       if (key && off) keyGroup.createSpan({ cls: "cp-muted", text: ui.view.writtenIn(keyLabel(key, g)) });
       else if (key && !declared) keyGroup.createSpan({ cls: "cp-muted", text: ui.view.keyGuessed });
+      // in minor keys the numbers don't start at the tonic
+      if (shown?.minor && s.numbers) keyGroup.createSpan({ cls: "cp-muted", text: ui.view.numberOne(th.prettyNote(th.majorTonic(shown), g)) });
     } else {
       keyGroup.createSpan({ cls: "cp-label", text: ui.view.key });
       const sel = keyGroup.createEl("select", { cls: "dropdown" });
@@ -788,6 +798,7 @@ export class ChordProView extends TextFileView {
     toggle(opts, ui.view.tones, s.tones, ui.view.tonesTip, (v) => { s.tones = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
     toggle(opts, ui.view.columns, s.columns, ui.view.columnsTip, (v) => { s.columns = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
     toggle(opts, ui.view.german, s.german, ui.view.germanTip, (v) => { s.german = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
+    if (view) toggle(opts, ui.view.numbers, s.numbers, ui.view.numbersTip, (v) => { s.numbers = v; void this.plugin.saveSettings(); this.plugin.refreshViews(); });
 
     const right = bar.createDiv("cp-group cp-right");
     this.pagerEl = right.createDiv("cp-pager");
