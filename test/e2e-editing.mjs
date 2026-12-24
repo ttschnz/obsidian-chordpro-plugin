@@ -487,6 +487,7 @@ async function phone(t) {
   console.log("✓ touch: German names and chord numbers");
 
   // ---- chord numbers: the toggle, renaming by double tap, and dragging a number with a raised part
+  await sleep(400); // (Chromium ignores a tap right after a drag)
   await t.tap(await numbersToggle(t));
   await t.waitFor(async () => (await t.chords()) === NUMBERS, "numbers in chord editing");
   assert.equal(await t.text(), ORIGINAL);
