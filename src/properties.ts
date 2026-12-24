@@ -18,6 +18,7 @@ import { Notice, TFile } from "obsidian";
 import type { CachedMetadata, FileManager, MetadataCache, TAbstractFile } from "obsidian";
 import * as cp from "./chordpro.ts";
 import { songProperties, sameProperties } from "./meta.ts";
+import { ui } from "./i18n/index.ts";
 import type ChordProPlugin from "./main.ts";
 
 type ProcessFrontMatter = FileManager["processFrontMatter"];
@@ -46,7 +47,7 @@ export class SongPropertyCache {
     };
     const processFrontMatter: ProcessFrontMatter = function (this: FileManager, file, fn, options) {
       if (!self.unloaded && self.plugin.isSong(file)) {
-        new Notice("Song properties are ChordPro lines: edit {artist: …} or {meta: name value} in the song.");
+        new Notice(ui.properties.readOnly);
         return Promise.resolve();
       }
       return origProcess.call(this, file, fn, options);

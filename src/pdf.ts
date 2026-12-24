@@ -6,6 +6,7 @@ import { Notice, normalizePath, TFile, TFolder } from "obsidian";
 import { renderPdfWasm, missingWasmAssets, wasmEngineLoaded, downloadEngine, engineDownloadSize, ENGINE_INFO, EngineOutdatedError } from "./pdf-wasm.ts";
 import { confirmDialog } from "./modals.ts";
 import { errorMessage } from "./util.ts";
+import { ui } from "./i18n/index.ts";
 import type ChordProPlugin from "./main.ts";
 
 /** The user declined to download the engine. */
@@ -27,29 +28,27 @@ async function ensureEngine(plugin: ChordProPlugin): Promise<void> {
 /** Ask before downloading the built-in engine (`outdated`: the installed one doesn't match), then install it. */
 async function askAndInstallEngine(plugin: ChordProPlugin, outdated: boolean): Promise<void> {
   const ok = await confirmDialog(plugin.app, {
-    title: "Download the PDF engine?",
-    text: (outdated ? `The PDF engine in the plugin folder doesn't match this plugin version. ` : "") +
-      `PDF export runs ChordPro ${ENGINE_INFO.chordpro} inside Obsidian. Its files (${mb(engineDownloadSize())}) ` +
-      `are downloaded once from the plugin's GitHub releases and stored in the plugin folder.`,
-    cta: "Download",
+    title: ui.pdf.askTitle,
+    text: (outdated ? ui.pdf.askOutdated + " " : "") + ui.pdf.ask(ENGINE_INFO.chordpro, mb(engineDownloadSize())),
+    cta: ui.pdf.askDownload,
   });
   if (!ok) throw new ExportCancelledError();
   await installEngine(plugin);
 }
 
-const mb = (n: number) => `${Math.round(n / 1048576)} MB`;
+const mb = (bytes: number) => Math.round(bytes / 1048576);
 
 /** Download the built-in engine, with a progress notice. */
 export async function installEngine(plugin: ChordProPlugin): Promise<void> {
-  const notice = new Notice(`Downloading the PDF engine (${mb(engineDownloadSize())})…`, 0);
+  const notice = new Notice(ui.pdf.downloading(mb(engineDownloadSize())), 0);
   try {
-    await downloadEngine(plugin, (i, n) => notice.setMessage(`Downloading the PDF engine (${mb(engineDownloadSize())}), file ${i + 1} of ${n}…`));
+    await downloadEngine(plugin, (i, n) => notice.setMessage(ui.pdf.downloadingFile(mb(engineDownloadSize()), i + 1, n)));
   } catch (e) {
-    throw new Error(`Could not download the PDF engine: ${errorMessage(e)}`);
+    throw new Error(ui.pdf.downloadFailed(errorMessage(e)));
   } finally {
     notice.hide();
   }
-  new Notice("PDF engine installed.");
+  new Notice(ui.pdf.installed);
 }
 
 /**
@@ -65,7 +64,7 @@ export async function exportPdf(plugin: ChordProPlugin, files: TFile[], name: st
   const outRel = normalizePath(`${outFolder}/${name}.pdf`);
   const cfg = settings.configPath ? app.vault.getAbstractFileByPath(normalizePath(settings.configPath)) : null;
 
-  const notice = new Notice(!wasmEngineLoaded() ? "Rendering PDF… (starting the ChordPro engine)" : "Rendering PDF…", 0);
+  const notice = new Notice(!wasmEngineLoaded() ? ui.pdf.renderingFirst : ui.pdf.rendering, 0);
   let pdf: TFile;
   try {
     const songs = await Promise.all(files.map(async (f) => ({ name: f.name, text: await app.vault.read(f) })));
@@ -86,6 +85,6 @@ export async function exportPdf(plugin: ChordProPlugin, files: TFile[], name: st
     notice.hide();
   }
   if (settings.openPdf) await app.workspace.getLeaf("tab").openFile(pdf);
-  new Notice(`PDF written to ${outRel}`);
+  new Notice(ui.pdf.written(outRel));
   return pdf;
 }

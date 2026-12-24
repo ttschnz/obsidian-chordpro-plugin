@@ -9,9 +9,10 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 - **`.cho` files are part of the vault**: `.cho`, `.chordpro`, `.chopro` and `.crd` files show up in the file explorer and quick switcher, and open in their own view.
 - **Search song text**: find songs by a few words of the lyrics, title or artist. Chords, accents and syllable hyphens don't get in the way (`uber allem` finds "ü[C]ber allem"), and the song opens at the matching line. It searches the songs folder set in the settings (default `songs`) and its subfolders. Obsidian's own search only looks inside Markdown files, so this is a separate search.
 - **Three modes**, switched with the buttons in the tab header:
-  - **Reading view**: display only. Transpose for playing, chord tones and German note names change only what you see, never the file.
+  - **Reading view**: display only. Transpose for playing, chord tones and German note names (H for B, B for B♭, Fis for F♯) change only what you see, never the file.
   - **Chord editing**: click a letter to add a chord, drag chords to move them, or select one and use the keyboard or the toolbar at the bottom.
   - **Source**: the raw ChordPro text, with chords and directives highlighted.
+- **English and German**: the plugin uses Obsidian's language (see [Translations](#translations) to add one).
 - **Theory help**:
   - Chord tones under every chord, with the bass note of slash chords marked. Handy on instruments where you pick which chord tone to play.
   - Key signature on a staff. Click it to switch between treble and bass clef.
@@ -34,6 +35,7 @@ An [Obsidian](https://obsidian.md) plugin for song sheets in the [ChordPro](http
 - **Chord editing**:
   - Click a letter to add a chord there. Double-click a chord to rename it.
   - Drag a chord to move it, also into another line.
+  - With German names on, chords are shown and typed in German (H, B, fis); the file keeps the English names.
   - The selected chord can be moved with the keyboard:
 
     | Keys | Action |
@@ -143,6 +145,7 @@ The plugin is written in strict TypeScript and bundled with esbuild. Development
 | `src/theory.ts` | Chord tones, keys, key signatures, transposition |
 | `src/source-editor.ts` | The CodeMirror source editor |
 | `src/modals.ts` | New song and confirm dialogs |
+| `src/i18n/` | The plugin's text, one file per language (see [Translations](#translations)) |
 | `src/pdf*.ts` | PDF export with the built-in engine |
 | `wasm/` | Builds the built-in engine, see [wasm/README.md](wasm/README.md) |
 
@@ -151,9 +154,21 @@ End-to-end tests run the plugin in a real, isolated Obsidian (Linux, needs `obsi
 ```sh
 OBSIDIAN_HARNESS_TMP=/tmp/cp-test npm run test:e2e   # also: node test/paging.mjs, test/fullscreen.mjs,
                                                      # test/engine-download.mjs, test/e2e-pdf-wasm.mjs,
-                                                     # test/e2e-bases.mjs
+                                                     # test/e2e-bases.mjs, test/e2e-language.mjs
 npm run test:pdf                                     # built-in engine vs the chordpro program, PDF by PDF (development only)
 ```
+
+### Translations
+
+All text of the plugin is in `src/i18n/`: `en.ts` is the reference, with notes on what a text is for. The plugin uses the language Obsidian is set to; a regional variant falls back to its language (`de-CH` to `de`), anything else to English.
+
+To add a language:
+
+1. Copy `src/i18n/de.ts` to `src/i18n/<code>.ts`, with [Obsidian's code](https://github.com/obsidianmd/obsidian-translations#existing-languages) for the language (`fr`, `pt-BR` …), and translate it. Texts with values in them are small functions, so word order and plural forms are up to you.
+2. Add it to `LANGUAGES` in `src/i18n/index.ts`.
+3. Run `npm run typecheck` and `npm test`. They report missing, unknown and incomplete texts.
+
+A translation can also be partial: type it as `Translation` instead of `Strings`, and the missing texts are shown in English.
 
 ### Releasing
 

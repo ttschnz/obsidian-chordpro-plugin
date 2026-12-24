@@ -2,6 +2,16 @@ import obsidianmd from 'eslint-plugin-obsidianmd';
 import globals from 'globals';
 import { globalIgnores, defineConfig } from 'eslint/config';
 
+// proper nouns and note names in UI text
+const SENTENCE_CASE = {
+	ignoreWords: ['ChordPro', 'German', 'PDF', 'PDFs', 'PATH', 'JSON', 'H', 'B', 'Fis', 'Moll', 'fis-Moll', 'Em', 'Space', 'Del'],
+	ignoreRegex: [
+		'→Bm', // chord names
+		'“Chorus:”',
+		'^(to |no |treble$|bass$|unknown )', // parts of a line, not text of their own
+	],
+};
+
 export default defineConfig(
 	globalIgnores([
 		'node_modules',
@@ -30,15 +40,16 @@ export default defineConfig(
 			},
 		},
 	},
-	...obsidianmd.configs.recommended,
+	...obsidianmd.configs.recommendedWithLocalesEn,
 	{
 		rules: {
-			// proper nouns and note names in UI text
-			'obsidianmd/ui/sentence-case': ['warn', {
-				ignoreWords: ['ChordPro', 'German', 'PDF', 'PDFs', 'PATH', 'JSON', 'H', 'B', 'Fis', 'Moll', 'fis-Moll', 'Em'],
-			}],
+			'obsidianmd/ui/sentence-case': ['warn', SENTENCE_CASE],
 			// @codemirror/* is provided by Obsidian at runtime (external in esbuild.config.mjs)
 			'import/no-extraneous-dependencies': 'off',
 		},
+	},
+	{
+		files: ['src/i18n/en.ts'],
+		rules: { 'obsidianmd/ui/sentence-case-locale-module': ['warn', SENTENCE_CASE] },
 	},
 );

@@ -8,6 +8,7 @@ import ENGINE from "../wasm/engine.json";
 import { parseResponse } from "./pdf-protocol.ts";
 import type { InitRequest, ReadyResponse, RenderRequest, SongSource } from "./pdf-protocol.ts";
 import { errorMessage } from "./util.ts";
+import { ui } from "./i18n/index.ts";
 
 /** wasm/engine.json: the engine release and its files. */
 export interface EngineInfo {
@@ -82,8 +83,8 @@ export async function downloadEngine(plugin: Plugin, progress?: (i: number, n: n
     progress?.(i, entries.length, file);
     const res = await requestUrl({ url: engineUrl(plugin, file), method: "GET" });
     const data = res.arrayBuffer;
-    if (data.byteLength !== info.size) throw new Error(`${file}: expected ${info.size} bytes, got ${data.byteLength}`);
-    if ((await sha256(data)) !== info.sha256) throw new Error(`${file}: checksum mismatch, not saved`);
+    if (data.byteLength !== info.size) throw new Error(ui.pdf.wrongSize(file, info.size, data.byteLength));
+    if ((await sha256(data)) !== info.sha256) throw new Error(ui.pdf.wrongChecksum(file));
     await adapter.writeBinary(assetPath(plugin, file), data);
   }
 }
@@ -171,7 +172,7 @@ class WorkerClient {
     const adapter = plugin.app.vault.adapter;
     const missing = await missingWasmAssets(plugin);
     if (missing.length) {
-      throw new EngineMissingError(`The PDF engine is not installed (missing or outdated: ${missing.map((m) => m.split("/").pop()).join(", ")}).`);
+      throw new EngineMissingError(ui.pdf.notInstalled(missing.map((m) => m.split("/").pop()).join(", ")));
     }
     const [wasm, lib] = await Promise.all([
       adapter.readBinary(assetPath(plugin, WASM_ASSETS.wasm)),
@@ -183,7 +184,7 @@ class WorkerClient {
     for (const [file, data] of [[WASM_ASSETS.wasm, wasm], [WASM_ASSETS.lib, lib]] as const) {
       if ((await sha256(data)) !== ENGINE_INFO.files[file]?.sha256) outdated.push(file);
     }
-    if (outdated.length) throw new EngineOutdatedError(`The installed PDF engine doesn't match this plugin version (${outdated.join(", ")}).`);
+    if (outdated.length) throw new EngineOutdatedError(ui.pdf.outdated(outdated.join(", ")));
     const worker = spawnWorker();
     this.worker = worker;
     const onReady = defer<ReadyResponse>();
@@ -200,7 +201,7 @@ class WorkerClient {
       }
     };
     worker.onerror = (ev: ErrorEvent) => {
-      const err = new Error("PDF worker failed: " + (ev.message || "unknown error"));
+      const err = new Error(ui.pdf.workerFailed(ev.message || ui.pdf.unknownError));
       ev.preventDefault();
       onReady.reject(err);
       for (const p of this.pending.values()) p.reject(err);
@@ -219,7 +220,7 @@ class WorkerClient {
     const id = this.nextId++;
     this.touch();
     return new Promise<WorkerRenderResult>((resolve, reject) => {
-      if (!this.worker) { reject(new Error("PDF worker is not running")); return; }
+      if (!this.worker) { reject(new Error(ui.pdf.workerNotRunning)); return; }
       this.pending.set(id, { resolve, reject });
       const req: RenderRequest = { type: "render", id, songs, config };
       this.worker.postMessage(req);
@@ -244,7 +245,7 @@ function spawnWorker(): Worker {
   try {
     return new Worker(url, { name: "chordpro-pdf" });
   } catch (e) {
-    throw new Error(`This device can't start the PDF worker: ${errorMessage(e)}`);
+    throw new Error(ui.pdf.workerCantStart(errorMessage(e)));
   } finally {
     window.setTimeout(() => URL.revokeObjectURL(url), 60000);
   }

@@ -18,11 +18,16 @@ export interface Key {
   minor: boolean;
 }
 
-/** A parsed chord name: root, the rest of the name, and the bass of a slash chord. */
+/**
+ * A parsed chord name: root, the rest of the name, and the bass of a slash chord.
+ * open + root + suffix + "/" + bass + close is the name again.
+ */
 export interface ParsedChord {
+  open: string;
   root: Note;
   suffix: string;
   bass: Note | null;
+  close: string;
 }
 
 /** The notes of a chord; `bassInChord` is false when a slash bass is not a chord tone. */
@@ -105,21 +110,53 @@ export function simplify(n: Note, preferFlats = false): Note {
 
 // ----------------------------------------------------------------- chords
 
-const CHORD_RE = /^\(?([A-G](?:#|b)?)([^/]*?)(?:\/([A-G](?:#|b)?))?\)?$/;
+// (the suffix may contain a "/" only inside brackets: A(D/F#))
+const CHORD_RE = /^(\(?)([A-G](?:#|b)?)((?:\([^()]*\)|[^/(]|\((?![^()]*\)))*?)(?:\/([A-G](?:#|b)?))?(\)?)$/;
 
 export function parseChord(name: string | null | undefined): ParsedChord | null {
   const m = CHORD_RE.exec((name ?? "").trim());
   if (!m) return null;
-  const root = parseNote(m[1]);
-  const bass = m[3] ? parseNote(m[3]) : null;
+  const root = parseNote(m[2]);
+  const bass = m[4] ? parseNote(m[4]) : null;
   if (!root) return null; // (the pattern only matches notes)
-  return { root: strip(root), suffix: m[2], bass: bass && strip(bass) };
+  return { open: m[1], root: strip(root), suffix: m[3], bass: bass && strip(bass), close: m[5] };
 }
 const strip = (n: Note): Note => ({ letter: n.letter, acc: n.acc });
 
+const NOTE = "[A-G](?:##|bb|#|b|♯|♭)?";
+// what may follow the root of a chord; anything else ("Bridge", "Bass", "Break") is text, not a chord
+const QUALITY = "(?:[Mm]aj|[Mm]in|dim|aug|sus|add|omit|no|alt|[mMjxø°Δ+#b♯♭,.\\d\\s)-]|\\/(?=\\d)|\\([^()]*\\))*";
+const CHORD_NAME_RE = new RegExp(`^(\\s*\\(?)(${NOTE})(${QUALITY})(?:\\/(${NOTE})([)\\s]*))?$`);
+
+/**
+ * A chord name with German note names: B → H, Bbm7 → Bm7, F#m/C# → Fism/Cis (as ChordPro prints
+ * them). Text that isn't a chord stays as it is. germanToEnglish() in chordpro.ts reads them back.
+ */
+export function germanChord(name: string): string {
+  const m = CHORD_NAME_RE.exec(name);
+  if (!m) return name;
+  const note = (s: string): string => { const n = parseNote(s); return n ? noteName(n, true) : s; };
+  return m[1] + note(m[2]) + replaceInnerChords(m[3], germanChord) + (m[4] ? "/" + note(m[4]) + m[5] : "");
+}
+
+/**
+ * Replace the chords given in brackets after a chord, as in A(A), E(B/D#) or F(gsus), in its suffix.
+ * `fn` gets the name with capitals; lower case is kept: (gsus) → (asus). Other brackets stay: (no3), (add9), (b5).
+ */
+function replaceInnerChords(suffix: string, fn: (name: string) => string): string {
+  return suffix.replace(/\(([^()]*)\)/g, (all, inner: string) => {
+    if (/^b+\d/.test(inner)) return all; // an altered note, not a B chord
+    const lower = /^[a-g]/.test(inner);
+    const name = lower ? inner.replace(/(^|\/)[a-g]/g, (l) => l.toUpperCase()) : inner;
+    if (!CHORD_NAME_RE.test(name)) return all;
+    const out = fn(name);
+    return `(${lower ? out.replace(/(^|\/)[A-H]/g, (l) => l.toLowerCase()) : out})`;
+  });
+}
+
 /** Intervals of a chord suffix as [degree, semitones] pairs, in display order. */
 export function chordIntervals(suffix: string): Interval[] {
-  const s = suffix.replace(/[()]/g, "");
+  const s = replaceInnerChords(suffix, () => "").replace(/[()]/g, "");
   let third: Interval | null = [3, 4], fifth: Interval = [5, 7];
   const ext: Interval[] = [];
   const minor = /^(m(?!aj)|min|-(?!\d))/.test(s);
@@ -206,8 +243,16 @@ export function keySignature(key: Key): KeySignature {
   };
 }
 
-export function keyName(key: Key, german = false): string {
-  if (!german) return prettyNote(key.tonic) + (key.minor ? " minor" : " major");
+/** How a language names a key: "A major", "A-Dur". */
+export interface KeyWords {
+  major: (tonic: string) => string;
+  minor: (tonic: string) => string;
+}
+const ENGLISH_KEYS: KeyWords = { major: (t) => `${t} major`, minor: (t) => `${t} minor` };
+
+/** Name of a key in the language of `words`, or with German note names always as "Fis-Dur", "fis-Moll". */
+export function keyName(key: Key, german = false, words = ENGLISH_KEYS): string {
+  if (!german) return words[key.minor ? "minor" : "major"](prettyNote(key.tonic));
   const n = noteName(key.tonic, true);
   return key.minor ? n.toLowerCase() + "-Moll" : n + "-Dur";
 }
@@ -284,13 +329,12 @@ export function transposer(from: Key, to: Key): (name: string) => string {
     if (acc > 6) acc -= 12;
     return simplify({ letter, acc }, preferFlats);
   };
-  return (name) => {
+  const transpose = (name: string): string => {
     const c = parseChord(name);
     if (!c) return name;
-    const paren = /^\(.*\)$/.test(name.trim());
-    const out = noteName(move(c.root)) + c.suffix + (c.bass ? "/" + noteName(move(c.bass)) : "");
-    return paren ? `(${out})` : out;
+    return c.open + noteName(move(c.root)) + replaceInnerChords(c.suffix, transpose) + (c.bass ? "/" + noteName(move(c.bass)) : "") + c.close;
   };
+  return transpose;
 }
 
 /** Key `semis` semitones away, spelled as a common key of the same mode. */

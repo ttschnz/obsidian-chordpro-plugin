@@ -42,13 +42,15 @@ const saved = (expect, label) => waitFor(async () => { await js(`${V}.save()`); 
 let failed = false;
 try {
   // ---- comments before the first section read like the artist line; later ones stay highlighted
-  writeFileSync(join(vault, "comments/Comments.cho"), "{title: Comments}\n{artist: A}\n{comment: Translation: B}\n\n{start_of_verse}\n{comment: twice}\nLa la\n{end_of_verse}\n");
+  writeFileSync(join(vault, "comments/Comments.cho"), "{title: Comments}\n{artist: A}\n{comment: Translation: B}\n\n{start_of_verse}\n{comment: twice}\n[*(to Bridge:][G][*)]La la\n{end_of_verse}\n");
   await waitFor(() => js(`!!app.vault.getAbstractFileByPath("comments/Comments.cho")`), "comments song indexed");
   await js(`app.workspace.getLeaf(false).openFile(app.vault.getAbstractFileByPath("comments/Comments.cho"))`);
   await waitFor(() => js(`document.querySelectorAll(".cp-mode-view .cp-meta").length === 2`), "header comment rendered as meta");
   assert.equal(await js(`[...document.querySelectorAll(".cp-mode-view .cp-meta")].map((e) => e.textContent).join("|")`), "Artist: A|Translation: B");
   assert.equal(await js(`[...document.querySelectorAll(".cp-mode-view .cp-comment")].map((e) => e.textContent).join("|")`), "twice");
-  console.log("✓ header comments render as metadata, body comments as comments");
+  assert.equal(await js(`[...document.querySelectorAll(".cp-mode-view .cp-chord")].map((e) => e.textContent).join("|")`), "(to Bridge:|G|)");
+  assert.equal(await js(`document.querySelectorAll(".cp-mode-view .cp-annotation").length`), 2);
+  console.log("✓ header comments render as metadata, body comments as comments; annotations without the asterisk");
 
   // ---- song text search: finds lyrics across chords, opens the song at that line
   await js(`app.commands.executeCommandById("chordpro-songs:search-text")`);
@@ -172,8 +174,41 @@ try {
   await waitFor(() => js(`document.querySelector('.cp-chord[data-li="2"] .cp-tones')?.textContent === "A C♯ E G"`), "tones");
   await js(`(() => { const t = [...document.querySelectorAll(".cp-toggle")].find((l) => l.textContent.includes("German")); t.querySelector("input").click(); })()`);
   await waitFor(() => js(`document.querySelector('.cp-chord[data-li="2"] .cp-tones')?.textContent === "A Cis E G"`), "german tones");
+  // the chords too, not only their tones: A7 | Em Bm
+  const labels = () => js(`[...document.querySelectorAll(".cp-chord b")].map((e) => e.textContent).join(" ")`);
+  assert.equal(await labels(), "A7 Em Hm");
+  assert.match(await text(), /\[Bm\]wird/, "file keeps the English name");
   await shot("05-edit-tones-german");
+  // … and the selection bar and the popover, which then reads German names: "Hm" unchanged stays Bm, "B" is Bb, "H" is B
+  const rename = async (shown, typed) => {
+    await js(`(() => { ${V}.select(3, 1); ${V}.openPop({ mode: "edit", li: 3, ci: 1 }); })()`);
+    assert.equal(await js(`document.querySelector(".cp-selbar-label").textContent`), shown);
+    assert.equal(await js(`document.querySelector(".cp-pop input[type=text]").value`), shown);
+    if (typed) { await js(`document.querySelector(".cp-pop input[type=text]").value = ""`); await cdp("Input.insertText", { text: typed }); }
+    await key("Enter");
+    return /\[([^\]]*)\]wird/.exec(await text())[1];
+  };
+  assert.equal(await rename("Hm"), "Bm");
+  assert.equal(await rename("Hm", "B"), "Bb");
+  assert.equal(await rename("B", "H"), "B");
+  assert.equal(await rename("H"), "B");
+  assert.equal(await rename("H", "Hm"), "Bm");
+  await js(`${V}.openPop({ mode: "edit", li: 3, ci: 1 })`);
+  assert.equal(await js(`[...document.querySelectorAll(".cp-pop-palette button")].map((b) => b.textContent).sort().join(" ")`), "A7 Em Hm");
+  assert.equal(await js(`getComputedStyle(document.querySelector(".cp-pop-german")).display`), "none");
+  await js(`${V}.closePop()`);
   await js(`(() => { for (const n of ["German", "Chord tones"]) [...document.querySelectorAll(".cp-toggle")].find((l) => l.textContent.includes(n)).querySelector("input").click(); })()`);
+  assert.equal(await labels(), "A7 Em Bm");
+  // English display with the popover's "German names" ticked: the field follows the checkbox, an unchanged chord stays
+  await js(`${V}.openPop({ mode: "edit", li: 3, ci: 1 })`);
+  await js(`document.querySelector(".cp-pop-german input").click()`);
+  assert.equal(await js(`document.querySelector(".cp-pop input[type=text]").value`), "Hm");
+  await key("Enter");
+  assert.match(await text(), /\[Bm\]wird/);
+  await js(`${V}.openPop({ mode: "edit", li: 3, ci: 1 })`);
+  await js(`document.querySelector(".cp-pop-german input").click()`);
+  assert.equal(await js(`document.querySelector(".cp-pop input[type=text]").value`), "Bm");
+  await js(`${V}.closePop()`);
   console.log("✓ chord tones, German names");
 
   // ---- transpose the file (edit mode): A7/Em/Bm, guessed A → Bb

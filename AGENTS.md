@@ -37,6 +37,7 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
 | `src/search.ts`, `src/text-search.ts` | Search song text: the modal and an index of the songs folder's song files (walked from that folder, never `vault.getFiles()`), kept up to date through vault events (`search.ts`); normalizing and matching without Obsidian, unit-tested (`text-search.ts`) |
 | `src/pdf.ts` | PDF export with the built-in engine; asks before downloading it |
 | `src/pdf-wasm*.ts`, `src/pdf-worker.ts`, `src/pdf-protocol.ts` | Built-in engine: ChordPro in zeroperl (WebAssembly) in a Web Worker; `pdf-protocol.ts` types and checks the worker messages |
+| `src/i18n/` | All UI text: `en.ts` is the reference, `de.ts` the German translation, `index.ts` picks Obsidian's language (`ui.group.text`) |
 | `src/util.ts`, `src/env.d.ts` | Small helpers; ambient types (the worker bundle module) |
 | `wasm/` | Builds the engine (`nix develop -c npm run build:wasm`); see `wasm/README.md`. `wasm/engine.json` is generated and committed, and CI checks that it builds the same engine |
 | `test/` | Unit tests, isolated-Obsidian end-to-end tests (`harness.mjs`), fixtures |
@@ -51,7 +52,7 @@ An Obsidian community plugin, `id: chordpro-songs`, that views, edits and transp
   - Don't add other network calls or telemetry.
 - **Reading view never writes the file.** Display-only state, such as the reading-view transposition, lives in the plugin settings.
 - **Cleanup:** register DOM events, timers and observers with `register*`/`registerDomEvent` so unloading is clean. Use `window.setTimeout` and similar (popout windows).
-- **UI text:** use sentence case. Keep command IDs stable once released.
+- **UI text:** put it into `src/i18n/en.ts` and every complete translation (`de.ts`), never into the code; use `ui.…` when showing it, not at module load (the language is set in `onload()`). Use sentence case. Keep command IDs stable once released.
 - **Test content:** test songs must be public domain or made up (see `test/fixtures/`). Never commit copyrighted lyrics.
 - **Third-party code:** when adding or upgrading it, update `THIRD_PARTY_NOTICES.md` and `wasm/licenses/`.
 
@@ -62,7 +63,7 @@ npm test                                            # parser/serializer round tr
 OBSIDIAN_HARNESS_TMP=/tmp/cp-test node test/e2e.mjs # real Obsidian (Xvfb), temporary vault only
 ```
 
-Other end-to-end tests: `test/paging.mjs`, `test/fullscreen.mjs`, `test/engine-download.mjs`, `test/e2e-pdf-wasm.mjs` and `test/e2e-bases.mjs`. `npm run test:pdf` compares the built-in engine with native `chordpro`. The harness never touches the user's Obsidian config or vaults: it uses a temporary `--user-data-dir` and HOME. Don't start `obsidian` any other way.
+Other end-to-end tests: `test/paging.mjs`, `test/fullscreen.mjs`, `test/engine-download.mjs`, `test/e2e-pdf-wasm.mjs`, `test/e2e-bases.mjs` and `test/e2e-language.mjs` (German UI; `--list` prints all visible text). `npm run test:pdf` compares the built-in engine with native `chordpro`. The harness never touches the user's Obsidian config or vaults: it uses a temporary `--user-data-dir` and HOME. Don't start `obsidian` any other way.
 
 ## Releasing
 

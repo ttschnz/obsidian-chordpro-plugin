@@ -1,4 +1,4 @@
-import { Plugin, PluginSettingTab, Setting, TFile, TFolder, Notice, normalizePath } from "obsidian";
+import { Plugin, PluginSettingTab, Setting, TFile, TFolder, Notice, normalizePath, getLanguage, moment, requireApiVersion } from "obsidian";
 import type {
   App, SettingDefinitionItem, SettingDropdownControl, SettingSliderControl, SettingTextControl, SettingToggleControl, TAbstractFile,
 } from "obsidian";
@@ -11,6 +11,7 @@ import { loadSettings, isSettingKey, setSetting } from "./settings.ts";
 import type { ChordProSettings, SettingKey } from "./settings.ts";
 import { errorMessage } from "./util.ts";
 import { SongPropertyCache } from "./properties.ts";
+import { ui, setLanguage } from "./i18n/index.ts";
 
 export default class ChordProPlugin extends Plugin {
   /** song metadata as properties (Bases) */
@@ -22,6 +23,8 @@ export default class ChordProPlugin extends Plugin {
   songIndex!: SongIndex;
 
   override async onload(): Promise<void> {
+    // Obsidian restarts to change its language (before 1.8.7, moment has it)
+    setLanguage(requireApiVersion("1.8.7") ? getLanguage() : moment.locale());
     this.settings = loadSettings(await this.loadData());
 
     this.registerView(VIEW_TYPE, (leaf) => new ChordProView(leaf, this));
@@ -30,7 +33,7 @@ export default class ChordProPlugin extends Plugin {
     }
 
     this.songIndex = new SongIndex(this);
-    this.addRibbonIcon("text-search", "Search song text", () => new SongSearchModal(this.app, this).open());
+    this.addRibbonIcon("text-search", ui.commands.searchText, () => new SongSearchModal(this.app, this).open());
     this.addSettingTab(new ChordProSettingTab(this.app, this));
     this.addCommands();
     this.registerMenus();
@@ -73,7 +76,7 @@ export default class ChordProPlugin extends Plugin {
   }
 
   async pdf(files: TFile[], name: string): Promise<void> {
-    try { await exportPdf(this, files, name); } catch (e) { if (!(e instanceof ExportCancelledError)) new Notice("PDF export failed:\n" + errorMessage(e), 10000); }
+    try { await exportPdf(this, files, name); } catch (e) { if (!(e instanceof ExportCancelledError)) new Notice(ui.pdf.failed(errorMessage(e)), 10000); }
   }
 
   // ------------------------------------------------------------ commands
@@ -86,19 +89,19 @@ export default class ChordProPlugin extends Plugin {
       return true;
     };
     const toggle = (key: "tones" | "german") => () => { this.settings[key] = !this.settings[key]; void this.saveSettings(); this.refreshViews(); };
-    this.addCommand({ id: "new-song", name: "New song", callback: () => new NewSongModal(this.app, this).open() });
-    this.addCommand({ id: "search-text", name: "Search song text", callback: () => new SongSearchModal(this.app, this).open() });
-    this.addCommand({ id: "toggle-reading", name: "Toggle reading view / editing", checkCallback: withView((v) => v.toggleReading()) });
-    this.addCommand({ id: "toggle-source", name: "Toggle source / chord editing", checkCallback: withView((v) => v.toggleSource(), (v) => v.mode !== "view") });
-    this.addCommand({ id: "view-up", name: "Reading view: show a semitone higher", checkCallback: withView((v) => { void v.setViewOffset(v.viewOffset() + 1); }, (v) => v.mode === "view") });
-    this.addCommand({ id: "view-down", name: "Reading view: show a semitone lower", checkCallback: withView((v) => { void v.setViewOffset(v.viewOffset() - 1); }, (v) => v.mode === "view") });
-    this.addCommand({ id: "view-original", name: "Reading view: show original key", checkCallback: withView((v) => { void v.setViewOffset(0); }, (v) => v.mode === "view") });
-    this.addCommand({ id: "reset-text-size", name: "Reading view: reset text size", checkCallback: withView((v) => { void v.resetFontSize(); }, (v) => v.mode === "view") });
-    this.addCommand({ id: "toggle-tones", name: "Toggle chord tones", callback: toggle("tones") });
-    this.addCommand({ id: "toggle-fullscreen", name: "Toggle fullscreen", checkCallback: withView((v) => { void v.setFullscreen(!v.fullscreen); }, (v) => v.mode !== "source") });
-    this.addCommand({ id: "toggle-german", name: "Toggle German note names", callback: toggle("german") });
+    this.addCommand({ id: "new-song", name: ui.commands.newSong, callback: () => new NewSongModal(this.app, this).open() });
+    this.addCommand({ id: "search-text", name: ui.commands.searchText, callback: () => new SongSearchModal(this.app, this).open() });
+    this.addCommand({ id: "toggle-reading", name: ui.commands.toggleReading, checkCallback: withView((v) => v.toggleReading()) });
+    this.addCommand({ id: "toggle-source", name: ui.commands.toggleSource, checkCallback: withView((v) => v.toggleSource(), (v) => v.mode !== "view") });
+    this.addCommand({ id: "view-up", name: ui.commands.viewUp, checkCallback: withView((v) => { void v.setViewOffset(v.viewOffset() + 1); }, (v) => v.mode === "view") });
+    this.addCommand({ id: "view-down", name: ui.commands.viewDown, checkCallback: withView((v) => { void v.setViewOffset(v.viewOffset() - 1); }, (v) => v.mode === "view") });
+    this.addCommand({ id: "view-original", name: ui.commands.viewOriginal, checkCallback: withView((v) => { void v.setViewOffset(0); }, (v) => v.mode === "view") });
+    this.addCommand({ id: "reset-text-size", name: ui.commands.resetTextSize, checkCallback: withView((v) => { void v.resetFontSize(); }, (v) => v.mode === "view") });
+    this.addCommand({ id: "toggle-tones", name: ui.commands.toggleTones, callback: toggle("tones") });
+    this.addCommand({ id: "toggle-fullscreen", name: ui.commands.toggleFullscreen, checkCallback: withView((v) => { void v.setFullscreen(!v.fullscreen); }, (v) => v.mode !== "source") });
+    this.addCommand({ id: "toggle-german", name: ui.commands.toggleGerman, callback: toggle("german") });
     this.addCommand({
-      id: "export-pdf", name: "Export song as PDF (ChordPro)",
+      id: "export-pdf", name: ui.commands.exportPdf,
       checkCallback: withView((v) => { if (v.file) void this.pdf([v.file], v.file.basename); }, () => canExportPdf()),
     });
   }
@@ -106,15 +109,15 @@ export default class ChordProPlugin extends Plugin {
   registerMenus(): void {
     this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
       if (file instanceof TFolder) {
-        menu.addItem((i) => i.setTitle("New song").setIcon("music").setSection("action-primary")
+        menu.addItem((i) => i.setTitle(ui.menu.newSong).setIcon("music").setSection("action-primary")
           .onClick(() => new NewSongModal(this.app, this, file.path).open()));
         const songs = file.children.filter((f) => this.isSong(f)).sort((a, b) => a.name.localeCompare(b.name));
         if (songs.length && canExportPdf()) {
-          menu.addItem((i) => i.setTitle("Export songs as PDF songbook").setIcon("file-output")
+          menu.addItem((i) => i.setTitle(ui.menu.exportSongbook).setIcon("file-output")
             .onClick(() => this.pdf(songs, file.isRoot() ? "songs" : file.name)));
         }
       } else if (this.isSong(file) && canExportPdf()) {
-        menu.addItem((i) => i.setTitle("Export as PDF").setIcon("file-output").onClick(() => this.pdf([file], file.basename)));
+        menu.addItem((i) => i.setTitle(ui.menu.exportPdf).setIcon("file-output").onClick(() => this.pdf([file], file.basename)));
       }
     }));
   }
@@ -139,29 +142,30 @@ class ChordProSettingTab extends PluginSettingTab {
   constructor(app: App, plugin: ChordProPlugin) { super(app, plugin); this.plugin = plugin; }
 
   private sections(): Section[] {
+    const s = ui.settings;
     return [{
       rows: [
-        { name: "Open songs in", control: { type: "dropdown", key: "defaultMode", options: { view: "Reading view", edit: "Chord editing", source: "Source" } } },
-        { name: "Songs folder", desc: "Search song text looks in this folder and its subfolders. New songs go here when no song is open. Empty: the whole vault.", control: { type: "text", key: "songsFolder" } },
-        { name: "Columns", desc: "Use the full width: long songs flow into several columns instead of scrolling down.", control: { type: "toggle", key: "columns" } },
-        { name: "Chord tones", desc: "Show the notes of every chord.", control: { type: "toggle", key: "tones" } },
-        { name: "German note names", desc: "Tones and keys as H, B, Fis and fis-Moll. Chord names in files stay as written.", control: { type: "toggle", key: "german" } },
-        { name: "Reading view text size", control: { type: "slider", key: "viewFontSize", min: 12, max: 40, step: 1 } },
-        { name: "Editing text size", control: { type: "slider", key: "editFontSize", min: 12, max: 32, step: 1 } },
-        { name: "Reading view transpositions", render: (setting) => this.transpositionsRow(setting) },
+        { name: s.defaultMode, control: { type: "dropdown", key: "defaultMode", options: { view: s.modeView, edit: s.modeEdit, source: s.modeSource } } },
+        { name: s.songsFolder, desc: s.songsFolderDesc, control: { type: "text", key: "songsFolder" } },
+        { name: s.columns, desc: s.columnsDesc, control: { type: "toggle", key: "columns" } },
+        { name: s.tones, desc: s.tonesDesc, control: { type: "toggle", key: "tones" } },
+        { name: s.german, desc: s.germanDesc, control: { type: "toggle", key: "german" } },
+        { name: s.viewFontSize, control: { type: "slider", key: "viewFontSize", min: 12, max: 40, step: 1 } },
+        { name: s.editFontSize, control: { type: "slider", key: "editFontSize", min: 12, max: 32, step: 1 } },
+        { name: s.transpositions, render: (setting) => this.transpositionsRow(setting) },
         {
-          name: "Song properties",
-          desc: "Use the songs' ChordPro metadata ({artist: …}, {key: …}, {meta: spotify …}) as properties, so bases can list, filter and sort songs by them.",
+          name: s.properties,
+          desc: s.propertiesDesc,
           control: { type: "toggle", key: "properties" },
         },
       ],
     }, {
-      heading: "PDF export",
+      heading: s.pdfHeading,
       rows: [
-        { name: "Built-in engine", render: (setting) => this.engineRow(setting) },
-        { name: "ChordPro config", desc: "Vault path of a ChordPro config file (JSON). Empty: ChordPro's defaults.", control: { type: "text", key: "configPath" } },
-        { name: "PDF folder", desc: "Vault folder for exported PDFs.", control: { type: "text", key: "pdfFolder" } },
-        { name: "Open PDF after export", control: { type: "toggle", key: "openPdf" } },
+        { name: s.engine, render: (setting) => this.engineRow(setting) },
+        { name: s.configPath, desc: s.configPathDesc, control: { type: "text", key: "configPath" } },
+        { name: s.pdfFolder, desc: s.pdfFolderDesc, control: { type: "text", key: "pdfFolder" } },
+        { name: s.openPdf, control: { type: "toggle", key: "openPdf" } },
       ],
     }];
   }
@@ -238,19 +242,19 @@ class ChordProSettingTab extends PluginSettingTab {
   private transpositionsRow(setting: Setting): void {
     const s = this.plugin.settings;
     const n = Object.keys(s.viewTranspose).length;
-    setting.setDesc(n ? `${n} song(s) are shown in a different key than written.` : "No song is shown transposed.")
-      .addButton((b) => b.setButtonText("Reset all").setDisabled(!n).onClick(() => {
+    setting.setDesc(n ? ui.settings.transpositionsCount(n) : ui.settings.transpositionsNone)
+      .addButton((b) => b.setButtonText(ui.settings.transpositionsReset).setDisabled(!n).onClick(() => {
         s.viewTranspose = {};
         void this.plugin.saveSettings();
         this.plugin.refreshViews();
-        setting.setDesc("No song is shown transposed.");
+        setting.setDesc(ui.settings.transpositionsNone);
         b.setDisabled(true);
       }));
   }
 
   private engineRow(setting: Setting): void {
     setting.controlEl.empty();
-    setting.setDesc("Checking…");
+    setting.setDesc(ui.settings.engineChecking);
     void this.showEngineRow(setting);
   }
 
@@ -258,15 +262,15 @@ class ChordProSettingTab extends PluginSettingTab {
     const missing = await missingWasmAssets(this.plugin);
     const mb = Math.round(Object.values(ENGINE_INFO.files).reduce((n, f) => n + f.size, 0) / 1048576);
     if (missing.length) {
-      setting.setDesc(`ChordPro ${ENGINE_INFO.chordpro} for PDF export on any device. Not installed: ${mb} MB, downloaded from the plugin's GitHub releases.`)
-        .addButton((b) => b.setButtonText("Download").setCta().onClick(async () => {
+      setting.setDesc(ui.settings.engineMissing(ENGINE_INFO.chordpro, mb))
+        .addButton((b) => b.setButtonText(ui.settings.engineDownload).setCta().onClick(async () => {
           b.setDisabled(true);
           try { await installEngine(this.plugin); } catch (e) { new Notice(errorMessage(e), 10000); }
           this.engineRow(setting);
         }));
     } else {
-      setting.setDesc(`ChordPro ${ENGINE_INFO.chordpro} is installed (${mb} MB in the plugin folder).`)
-        .addButton((b) => b.setButtonText("Remove").onClick(async () => { await removeEngine(this.plugin); this.engineRow(setting); }));
+      setting.setDesc(ui.settings.engineInstalled(ENGINE_INFO.chordpro, mb))
+        .addButton((b) => b.setButtonText(ui.settings.engineRemove).onClick(async () => { await removeEngine(this.plugin); this.engineRow(setting); }));
     }
   }
 }

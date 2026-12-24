@@ -3,6 +3,7 @@
 import * as cp from "./chordpro.ts";
 import * as th from "./theory.ts";
 import { splitMeta, isUrl } from "./meta.ts";
+import { ui } from "./i18n/index.ts";
 
 /** A chord in a document: line index and index in that line's chords. */
 export interface ChordRef {
@@ -19,15 +20,26 @@ export interface RenderOptions {
   chordName?: ((name: string) => string) | null;
   /** show chord tones */
   tones?: boolean;
-  /** German note names */
+  /** German note names, for chords and their tones */
   german?: boolean;
   /** show {artist}, {composer} … lines (default true) */
   showMeta?: boolean;
 }
 
-const SECTION_NAMES: Partial<Record<string, string>> = { verse: "Verse", chorus: "Chorus", bridge: "Bridge", part: "Part", tab: "Tab", grid: "Grid" };
 const META = ["subtitle", "artist", "author", "composer", "lyricist", "key", "capo", "tempo", "time",
   "copyright", "album", "year", "duration"];
+
+/** Label of a section without one of its own; other environments show their name. */
+function sectionName(kind: string): string {
+  const names: Partial<Record<string, string>> = ui.sections;
+  return names[kind] ?? kind;
+}
+
+/** Label of a metadata line. */
+function metaLabel(name: string): string {
+  const labels: Partial<Record<string, string>> = ui.meta;
+  return labels[name.toLowerCase()] ?? name[0].toUpperCase() + name.slice(1);
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement | null, tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] {
   const o: DomElementInfo = {};
@@ -44,7 +56,7 @@ export function tonesEl(name: string, german?: boolean): HTMLElement | null {
   if (t.bass) {
     span.append(" ");
     const b = el(span, "span", "cp-bass", "/" + th.prettyNote(t.bass, german));
-    b.title = t.bassInChord ? "Bass note (a chord tone)" : "Bass note (not in the chord)";
+    b.title = t.bassInChord ? ui.chord.bassInChord : ui.chord.bassNotInChord;
   }
   return span;
 }
@@ -68,14 +80,14 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
       // {meta: name value}: shown like the other meta lines; a URL as a link
       const kv = splitMeta(value);
       if (kv && opts.showMeta !== false) {
-        const label = kv[0][0].toUpperCase() + kv[0].slice(1);
+        const label = metaLabel(kv[0]);
         if (isUrl(kv[1])) el(box, "a", "cp-meta cp-meta-link external-link", label).setAttrs({ href: kv[1], target: "_blank", rel: "noopener", title: kv[1] });
         else el(box, "div", "cp-meta", `${label}: ${kv[1]}`);
       }
       return;
     }
     if (META.includes(name)) {
-      if (opts.showMeta !== false && name !== "key") el(box, "div", "cp-meta", `${name[0].toUpperCase() + name.slice(1)}: ${value ?? ""}`);
+      if (opts.showMeta !== false && name !== "key") el(box, "div", "cp-meta", `${metaLabel(name)}: ${value ?? ""}`);
       return;
     }
     if (/^comment/.test(name) || name === "highlight") { el(box, "div", inBody ? "cp-comment" : "cp-meta", value ?? ""); return; }
@@ -83,7 +95,7 @@ export function renderSong(root: HTMLElement, doc: cp.SongDoc, opts: RenderOptio
     if (m) {
       inBody = true;
       const sec = el(root, "div", "cp-section cp-" + m[1]);
-      let label = value || SECTION_NAMES[m[1]] || m[1];
+      let label = value || sectionName(m[1]);
       if (m[1] === "verse" && !value) label += " " + ++verseNo;
       el(sec, "div", "cp-section-label", label);
       box = sec;
@@ -115,12 +127,19 @@ function renderLyric(line: cp.LyricLine, li: number, opts: RenderOptions, show: 
     chords.forEach((c, ci) => {
       if (Math.min(c.pos, t.length) !== s) return;
       const ch = el(crow, "span", "cp-chord");
-      el(ch, "b", null, show(c.name));
-      if (opts.tones) { const te = tonesEl(show(c.name), opts.german); if (te) ch.append(te); }
+      if (cp.isAnnotation(c.name)) {
+        // printed without the asterisk, never transposed, no chord tones
+        ch.classList.add("cp-annotation");
+        el(ch, "b", null, c.name.slice(1));
+      } else {
+        const name = show(c.name);
+        el(ch, "b", null, opts.german ? th.germanChord(name) : name);
+        if (opts.tones) { const te = tonesEl(name, opts.german); if (te) ch.append(te); }
+      }
       if (opts.interactive) {
         ch.dataset.li = String(li);
         ch.dataset.ci = String(ci);
-        if (!cp.isChordName(c.name)) { ch.classList.add("cp-bad"); ch.title = "Doesn't look like a chord name"; }
+        if (!cp.isChordName(c.name)) { ch.classList.add("cp-bad"); ch.title = ui.chord.notAChord; }
         if (opts.sel && opts.sel.li === li && opts.sel.ci === ci) ch.classList.add("is-selected");
       }
     });

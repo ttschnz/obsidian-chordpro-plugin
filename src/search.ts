@@ -4,6 +4,7 @@ import { SuggestModal, Keymap, TFile, TFolder, normalizePath } from "obsidian";
 import type { App, TAbstractFile } from "obsidian";
 import { indexSong, searchSongs } from "./text-search.ts";
 import type { SongEntry, SongHit } from "./text-search.ts";
+import { ui } from "./i18n/index.ts";
 import type ChordProPlugin from "./main.ts";
 
 /**
@@ -72,15 +73,15 @@ export class SongSearchModal extends SuggestModal<SongHit> {
   constructor(app: App, plugin: ChordProPlugin) {
     super(app);
     this.plugin = plugin;
-    this.setPlaceholder("Search song text, titles and artists");
+    this.setPlaceholder(ui.search.placeholder);
     const index = plugin.songIndex;
     this.emptyStateText = index.folder()
-      ? `No song in “${index.folderPath()}” contains these words.`
-      : `The songs folder “${index.folderPath()}” doesn't exist. Set it in the plugin settings.`;
+      ? ui.search.nothing(index.folderPath())
+      : ui.search.noFolder(index.folderPath());
     this.setInstructions([
-      { command: "↑↓", purpose: "to navigate" },
-      { command: "↵", purpose: "to open" },
-      { command: "esc", purpose: "to dismiss" },
+      { command: "↑↓", purpose: ui.search.navigate },
+      { command: "↵", purpose: ui.search.open },
+      { command: "esc", purpose: ui.search.dismiss },
     ]);
   }
 

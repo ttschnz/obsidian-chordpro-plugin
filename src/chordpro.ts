@@ -210,10 +210,15 @@ const ROOT = "[A-H](?:#|b|is|es|s)?";
 const SUFFIX = "(?:m(?!aj)|min|-)?(?:maj|M|dim|aug|sus|add|\\+|°|ø)?[0-9]*(?:(?:sus|add|maj|b|#|\\+|-)?[0-9]+)*(?:sus)?";
 const CHORD_RE = new RegExp(`^\\(?(?:${ROOT})${SUFFIX}(?:\\/${ROOT})?\\)?$`, "i");
 
+/** True for a ChordPro annotation (`[*text]`): text printed in chord style, not a chord. */
+export function isAnnotation(name: string): boolean {
+  return name.startsWith("*");
+}
+
 /** True if the token looks like a chord name (English or German notation). */
 export function isChordName(tok: string): boolean {
   if (!tok) return false;
-  if (tok.startsWith("*")) return true; // ChordPro annotation
+  if (isAnnotation(tok)) return true;
   return CHORD_RE.test(tok);
 }
 
@@ -234,13 +239,31 @@ export function isChordLine(line: string): boolean {
 /**
  * Convert a German/Swiss chord name to English:
  * h→Bm, H→B, B→Bb, fis→F#m, Cis→C#, Es→Eb, As→Ab, e/cis→Em/C#.
+ * English accidentals keep their meaning: Bb→Bb, f#→F#m.
  */
 export function germanToEnglish(name: string): string {
-  return name.split("/").map((p, i) => convertGermanPart(p, i > 0)).join("/");
+  // chords in brackets after the chord, A(H) or E(H/Dis), are converted on their own
+  const inner: string[] = [];
+  const outer = name.replace(/\(([^()]*)\)/g, (all, s: string, at: number) => {
+    if (at === 0) return all;
+    inner.push(convertGermanInner(s));
+    return "()";
+  });
+  return outer.split("/").map((p, i) => convertGermanPart(p, i > 0)).join("/").replace(/\(\)/g, () => `(${inner.shift() ?? ""})`);
+}
+
+/** Lower case is only a way of writing here, as in F(gsus), not a minor chord. (b5) and the like stay. */
+function convertGermanInner(s: string): string {
+  if (/^b+\d/.test(s)) return s;
+  const lower = /^[a-h]/.test(s);
+  const name = lower ? s.replace(/(^|\/)[a-h]/g, (l) => l.toUpperCase()) : s;
+  if (!isChordName(name)) return s;
+  const out = germanToEnglish(name);
+  return lower ? out.replace(/(^|\/)[A-G]/g, (l) => l.toLowerCase()) : out;
 }
 
 function convertGermanPart(p: string, isBass: boolean): string {
-  const m = p.match(/^(\(?)([A-Ha-h])(is|es|s)?(.*)$/);
+  const m = p.match(/^(\(?)([A-Ha-h])(is|es|s|#|b)?(.*)$/);
   if (!m) return p;
   const paren = m[1], letter = m[2];
   let acc: string | undefined = m[3], rest = m[4];
@@ -249,9 +272,10 @@ function convertGermanPart(p: string, isBass: boolean): string {
   const minor = !isBass && letter === letter.toLowerCase();
   const L = letter.toUpperCase();
   let note: string;
-  if (L === "H") note = acc === "is" ? "B#" : acc ? "Bb" : "B";
-  else if (L === "B") note = acc === "is" ? "B" : "Bb";
-  else note = L + (acc === "is" ? "#" : acc ? "b" : "");
+  const sharp = acc === "is" || acc === "#";
+  if (L === "H") note = sharp ? "B#" : acc ? "Bb" : "B";
+  else if (L === "B") note = acc === "#" ? "B#" : acc === "is" ? "B" : "Bb";
+  else note = L + (sharp ? "#" : acc ? "b" : "");
   const hasMinor = /^(m(?!aj)|min)/.test(rest);
   return paren + note + (minor && !hasMinor ? "m" : "") + rest;
 }
@@ -367,8 +391,8 @@ export function titleOf(doc: SongDoc): string {
   return t ? (t.value ?? "").trim() : "";
 }
 
-/** Filesystem-friendly file name from a title. */
-export function fileNameFor(title: string, number?: number | null): string {
-  const clean = title.replace(/[/\\:*?"<>|,;!]/g, "").replace(/\s+/g, " ").trim() || "Neues Lied";
+/** Filesystem-friendly file name from a title (`untitled`: the name if there is none). */
+export function fileNameFor(title: string, number?: number | null, untitled = "New song"): string {
+  const clean = title.replace(/[/\\:*?"<>|,;!]/g, "").replace(/\s+/g, " ").trim() || untitled;
   return (number != null ? String(number).padStart(2, "0") + "_" : "") + clean + ".cho";
 }

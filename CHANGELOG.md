@@ -4,6 +4,17 @@ The release workflow uses the section of the released version as the GitHub rele
 
 ## Unreleased
 
+- German note names now cover the chords themselves, in the reading view and in chord editing (B → H,
+  Bb → B, F#m → Fism, as ChordPro's German output). Before, only chord tones and keys changed. Files keep
+  the English names; while the option is on, the chord popover also shows and reads German names.
+- Chord popover: confirming a chord unchanged with "German names" ticked no longer turns B into Bb;
+  Bb and f# typed with it ticked are understood.
+- Transposing keeps the closing bracket of chords such as `C2(no3)`, and moves chords given in brackets
+  along: `A(A)` becomes `B(B)`, `F(gsus)` becomes `G(asus)`. They no longer count towards the chord tones.
+- **German user interface**: the plugin follows Obsidian's language. Languages without a translation show
+  English; adding one takes a single file (see "Translations" in the README).
+- Annotations (`[*text]`) show without the asterisk.
+
 ## 0.1.3
 
 - Reset text size: the reading view's text size shows between the zoom buttons (toolbar and fullscreen

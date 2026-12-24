@@ -64,11 +64,14 @@ test("german chord names", () => {
   const cases = { h: "Bm", H: "B", B: "Bb", fis: "F#m", Cis: "C#", Es: "Eb", As: "Ab", "e/cis": "Em/C#",
     "H7": "B7", "D/Fis": "D/F#", "Asus4": "Asus4", "g": "Gm", "a7": "Am7", "C": "C", "Am": "Am", "H/Dis": "B/D#" };
   for (const [g, e] of Object.entries(cases)) assert.equal(cp.germanToEnglish(g), e, g);
+  // English accidentals typed among German names
+  for (const [g, e] of Object.entries({ Bb: "Bb", Bbm7: "Bbm7", "G/Bb": "G/Bb", "f#": "F#m", "f#m": "F#m", "F#m": "F#m", eb: "Ebm", Eb7: "Eb7" })) assert.equal(cp.germanToEnglish(g), e, g);
 });
 
 test("isChordName / isChordLine", () => {
   for (const c of ["A", "F#m", "Bb", "C#m7", "Dsus4", "Gmaj7", "D/F#", "Cadd9", "fis", "H7", "Em/D", "A4"]) assert.ok(cp.isChordName(c), c);
   for (const w of ["Hallo", "Lord", "I", "the", "Herr"]) assert.ok(!cp.isChordName(w), w);
+  assert.ok(cp.isChordName("*(to Bridge:") && cp.isAnnotation("*(to Bridge:") && !cp.isAnnotation("G"));
   assert.ok(cp.isChordLine("G    D   Em  C"));
   assert.ok(cp.isChordLine("| G | D | x2"));
   assert.ok(!cp.isChordLine("Amazing grace how sweet"));
@@ -98,12 +101,15 @@ test("splitSlashes leaves chords alone", () => {
 
 test("fileNameFor", () => {
   assert.equal(cp.fileNameFor("Grosser Gott, wir loben dich", 7), "07_Grosser Gott wir loben dich.cho");
+  assert.equal(cp.fileNameFor("?", 1), "01_New song.cho");
+  assert.equal(cp.fileNameFor("", 1, "Neues Lied"), "01_Neues Lied.cho");
 });
 
 console.log(`ok: ${files} songs round-trip, ${n} tests passed`);
 
 // ---------------------------------------------------------------- theory
 import * as th from "../src/theory.ts";
+import { de } from "../src/i18n/de.ts";
 const tones = (c, g) => { const t = th.chordTones(c); return t.tones.map((n) => th.noteName(n, g)).join(" ") + (t.bass && !t.bassInChord ? " /" + th.noteName(t.bass, g) : t.bass ? " /" + th.noteName(t.bass, g) + "*" : ""); };
 test("chord tones", () => {
   const cases = {
@@ -111,12 +117,28 @@ test("chord tones", () => {
     C4: "C F G", Dsus4: "D G A", Asus2: "A B E", A9: "A C# E G B", Cadd9: "C E G D", Am7: "A C E G",
     "Bdim": "B D F", "A/C#": "A C# E /C#*", "D/F#": "D F# A /F#*", "Em/D": "E G B /D", "C#m": "C# E G#",
     Eb: "Eb G Bb", Ab: "Ab C Eb", "Dm/F": "D F A /F*", A4: "A D E", Em7: "E G B D", E7: "E G# B D", G6: "G B D E",
-    "Bm7b5": "B D F A", "F#/A#": "F# A# C# /A#*", "G#/B": "G# B# D# /B",
+    "Bm7b5": "B D F A", "A(A)": "A C# E", "F(gsus)": "F A C", "E(B7)": "E G# B", "F#/A#": "F# A# C# /A#*", "G#/B": "G# B# D# /B",
   };
   for (const [c, e] of Object.entries(cases)) assert.equal(tones(c), e, c);
   assert.equal(tones("Bb", true), "B D F");
   assert.equal(tones("B7", true), "H Dis Fis A");
   assert.equal(tones("Ab", true), "As C Es");
+});
+test("german chord names for display", () => {
+  const cases = {
+    B: "H", Bm: "Hm", B7: "H7", Bsus: "Hsus", "B+": "H+", "Bm7b5": "Hm7b5", "B6/9": "H6/9", "G/B": "G/H", "B/D#": "H/Dis", "(G/B)": "(G/H)", "(B": "(H", "G/B)": "G/H)",
+    Bb: "B", Bbm: "Bm", Bbsus: "Bsus", "(Bb)": "(B)", "Bb/D": "B/D", "Eb/Bb": "Es/B", "F#/Bb": "Fis/B", "Bb/B": "B/H",
+    "A(bm)": "A(hm)", "E(b)": "E(h)", "E(B/D#)": "E(H/Dis)", "E(B/D#)/B": "E(H/Dis)/H", "D(b/f#)": "D(h/fis)", "B7(b5)": "H7(b5)", "E(Bb)": "E(B)", "F(gsus)": "F(gsus)",
+    "B2(no3)": "H2(no3)", "(B2(no3))": "(H2(no3))", "B(4)": "H(4)", "E(B)": "E(H)", "A(A)": "A(A)", "B#m7": "Hism7", "B♭7": "B7",
+    "F#m": "Fism", "C#°": "Cis°", "A/C#": "A/Cis", Ab: "As", Absus4: "Assus4", Asus4: "Asus4", Eb: "Es", Ebsus: "Essus", Esus: "Esus", Db: "Des", Gbm: "Gesm", FM: "FM",
+    Am7: "Am7", "C(dm)": "C(dm)", D: "D",
+  };
+  for (const [e, g] of Object.entries(cases)) {
+    assert.equal(th.germanChord(e), g, e);
+    if (e !== "B♭7") assert.equal(cp.germanToEnglish(g), e, `${g} read back`);
+  }
+  // not chords
+  for (const t of ["*(to Bridge:", "*B", "Bridge", "Bass", "Break", "N.C.", "(N.C.)", "", "H7", "fis"]) assert.equal(th.germanChord(t), t);
 });
 test("keys & signatures", () => {
   const sig = (k) => { const s = th.keySignature(th.parseKey(k)); return s.count + s.type + " " + s.notes.map((n) => th.noteName(n)).join(" "); };
@@ -131,6 +153,7 @@ test("keys & signatures", () => {
   assert.equal(th.keyName(th.parseKey("F#m"), true), "fis-Moll");
   assert.equal(th.keyName(th.parseKey("Bb"), true), "B-Dur");
   assert.equal(th.keyName(th.parseKey("A")), "A major");
+  assert.equal(th.keyName(th.parseKey("F#m"), false, de.key), "F♯-Moll");
 });
 test("detect key", () => {
   const k = (cs) => th.keyValue(th.detectKey(cs));
@@ -147,6 +170,11 @@ test("transpose", () => {
   assert.deepEqual(["G", "D", "Em", "Bm", "C", "B7"].map(u), ["Eb", "Bb", "Cm", "Gm", "Ab", "G7"]);
   const v = th.transposer(th.parseKey("D"), th.parseKey("E"));
   assert.deepEqual(["D", "A", "Bm", "G", "Bb"].map(v), ["E", "B", "C#m", "A", "C"]);
+  assert.equal(v("*G here"), "*G here"); // annotations are not transposed
+  // chords in brackets move along, in the case they are written in; (add9), (b5) are no chords
+  assert.deepEqual(["A(A)", "F#m(E/G#)/A", "G(am)", "Dm(f#)", "E(gsus)", "A7(b5)", "A(add9)", "A(dim)", "(A(D))", "A(D)(E)"].map(v),
+    ["B(B)", "G#m(F#/A#)/B", "A(bm)", "Em(g#)", "F#(asus)", "B7(b5)", "B(add9)", "B(dim)", "(B(E))", "B(E)(F#)"]);
+  assert.deepEqual(["A2(no3)", "(A2(no3))", "(D/F#)", "D(4)", "(A", "D/A)"].map(v), ["B2(no3)", "(B2(no3))", "(E/G#)", "E(4)", "(B", "E/B)"]); // brackets kept
   assert.equal(th.keyValue(th.shiftKey(th.parseKey("A"), 1)), "Bb");
   assert.equal(th.keyValue(th.shiftKey(th.parseKey("Em"), -1)), "Ebm");
 });
@@ -181,4 +209,42 @@ test("search: chords, hyphens and accents don't get in the way", () => {
   assert.deepEqual(find("wunder gseh"), []);
   assert.equal(songs[0].info, "Doug Horley");
 });
-console.log(`ok: styles, search, ${n} tests total`);
+// ---- languages
+import * as i18n from "../src/i18n/index.ts";
+import { en } from "../src/i18n/en.ts";
+test("languages: Obsidian's language, its regional variants, else English", () => {
+  const heading = (code) => { i18n.setLanguage(code); return i18n.ui.newSong.heading; };
+  assert.equal(i18n.ui, en, "English before a language is set");
+  assert.equal(heading("de"), "Neues Lied");
+  assert.equal(heading("de-CH"), "Neues Lied");
+  assert.equal(heading("DE"), "Neues Lied");
+  for (const code of ["en", "en-GB", "xx", "", "constructor"]) assert.equal(heading(code), "New song", code);
+  // a translation may be incomplete: the rest is English
+  i18n.LANGUAGES["xy-ZZ"] = { newSong: { heading: "Ny" } };
+  assert.equal(heading("xy-zz"), "Ny");
+  assert.equal(heading("xy"), "New song");
+  heading("xy-ZZ");
+  assert.equal(i18n.ui.newSong.title, "Title");
+  assert.equal(i18n.ui.dialog.cancel, "Cancel");
+  delete i18n.LANGUAGES["xy-ZZ"];
+  i18n.setLanguage("en");
+});
+test("languages: every translation has known texts of the right kind, with the values filled in", () => {
+  const args = ["«1»", "«2»", "«3»", "«4»"];
+  for (const [code, lang] of Object.entries(i18n.LANGUAGES)) {
+    for (const [group, texts] of Object.entries(lang)) for (const [key, text] of Object.entries(texts)) {
+      const at = `${code}: ${group}.${key}`, ref = en[group]?.[key];
+      assert.equal(typeof text, typeof ref, at);
+      if (typeof text === "string") { assert.ok(text.trim(), at); continue; }
+      if (text === lang.key?.signature) continue; // its values are looked up, see below
+      const used = (f) => args.filter((a) => f(...args).includes(a)).join();
+      assert.equal(used(text), used(ref), at);
+    }
+  }
+  assert.equal(de.settings.transpositionsCount(1), "1 Lied wird in einer anderen Tonart angezeigt als notiert.");
+  assert.equal(de.key.signature("A-Dur", 3, "#", "bass"), "A-Dur: 3 Kreuze – klicken für Bassschlüssel");
+  assert.equal(en.key.signature("A major", 3, "#", "bass"), "A major: 3 sharps — click for bass clef");
+  assert.equal(en.key.signature("F major", 1, "b", "treble"), "F major: 1 flat — click for treble clef");
+  assert.equal(en.key.signature("C major", 0, "", "bass"), "C major: no accidentals — click for bass clef");
+});
+console.log(`ok: styles, search, languages, ${n} tests total`);
